@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { runMigrations } from "../src/db/migrate";
-import { autoCompleterListe, ajouterListeFond, cocherArticle, decocherArticle, niveauEffectif, listerListeOuverte } from "../src/db/repositories/courses";
+import { autoCompleterListe, ajouterArticle, ajouterListeFond, cocherArticle, decocherArticle, listerListeFond, listerListeOuverte, marquerAcheteApresTicket, niveauEffectif } from "../src/db/repositories/courses";
 import { ensureFoyer } from "../src/db/repositories/foyer";
 import { upsertProduit } from "../src/db/repositories/produits";
 import { changerNiveau, entrerLot, listerBientotPerimes, listerStockActif, retirer, transferer } from "../src/db/repositories/stock";
@@ -101,6 +101,21 @@ describe("boucle courses / frigo", () => {
       [lait],
     );
     expect(jete[0].n).toBe(1);
+    expect(await listerStockActif(db, foyerId)).toHaveLength(0);
+  });
+
+  it("la liste de fond indique quels produits sont déjà sur la liste ouverte", async () => {
+    await ajouterListeFond(db, foyerId, lait, "bas");
+    expect((await listerListeFond(db, foyerId)).map((f) => [f.nom, f.sur_liste])).toEqual([["Lait", 0]]);
+
+    const article = await ajouterArticle(db, { foyerId, produitId: lait, raison: "fond" });
+
+    expect((await listerListeFond(db, foyerId))[0].sur_liste).toBe(1);
+
+    // Un ticket a déjà rangé le produit : l'article sort de la liste sans créer de lot.
+    await marquerAcheteApresTicket(db, foyerId, lait);
+    expect(await listerListeOuverte(db, foyerId)).toHaveLength(0);
+    expect(await db.getFirstAsync<{ ajoute_au_stock: number }>("SELECT ajoute_au_stock FROM liste_courses WHERE id = ?", [article])).toEqual({ ajoute_au_stock: 1 });
     expect(await listerStockActif(db, foyerId)).toHaveLength(0);
   });
 
