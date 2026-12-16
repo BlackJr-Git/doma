@@ -1,6 +1,7 @@
 import type { Db } from "./driver";
 import { migration001 } from "./migrations/001_init";
 import { migration002 } from "./migrations/002_purge_demo";
+import { migration003 } from "./migrations/003_reset";
 
 export interface Migration {
   version: number;
@@ -11,6 +12,7 @@ export interface Migration {
 export const MIGRATIONS: Migration[] = [
   { version: 1, sql: migration001 },
   { version: 2, sql: migration002 },
+  { version: 3, sql: migration003 },
 ];
 
 /**

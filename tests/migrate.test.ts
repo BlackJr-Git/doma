@@ -14,6 +14,7 @@ async function baseV1(): Promise<NodeDb> {
 /** Signature du seed de démonstration : Poulet fermier congelé 270 j en kg + quelques lignes. */
 async function remplirCommeLeSeed(db: NodeDb): Promise<void> {
   await db.runAsync("INSERT INTO foyers (id, nom) VALUES ('f1', 'Mon foyer')");
+  await db.runAsync("INSERT INTO rayons (id, foyer_id, nom, ordre) VALUES ('r1', 'f1', 'Frais', 2)");
   await db.runAsync(
     "INSERT INTO produits (id, foyer_id, nom, nom_normalise, duree_vie_congelateur_j, unite_defaut) VALUES ('p_poulet', 'f1', 'Poulet fermier', 'poulet fermier', 270, 'kg')",
   );
@@ -38,8 +39,18 @@ async function remplirCommeLeSeed(db: NodeDb): Promise<void> {
   );
 }
 
+async function compterContenu(db: NodeDb): Promise<Record<string, number>> {
+  const tables = ["produits", "stock_items", "mouvements_stock", "liste_courses", "liste_fond", "parametres", "journal_ia"];
+  const resultat: Record<string, number> = {};
+  for (const table of tables) {
+    const row = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`);
+    resultat[table] = row?.n ?? 0;
+  }
+  return resultat;
+}
+
 describe("migrations Doma", () => {
-  it("crée les 9 tables et 3 vues du brief, puis passe user_version à 2", async () => {
+  it("crée les 9 tables et 3 vues du brief, puis passe user_version à 3", async () => {
     const db = createNodeDb();
     await runMigrations(db);
 
@@ -64,7 +75,7 @@ describe("migrations Doma", () => {
     expect(views.map((v) => v.name)).toEqual(["v_bientot_perimes", "v_liste_triee", "v_stock_actif"]);
 
     const version = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version");
-    expect(version?.user_version).toBe(2);
+    expect(version?.user_version).toBe(3);
   });
 
   it("est idempotente : relancer les migrations ne casse rien", async () => {
@@ -72,7 +83,7 @@ describe("migrations Doma", () => {
     await runMigrations(db);
     await runMigrations(db);
     const version = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version");
-    expect(version?.user_version).toBe(2);
+    expect(version?.user_version).toBe(3);
   });
 
   it("impose l'unicité du nom normalisé par foyer", async () => {
@@ -87,24 +98,25 @@ describe("migrations Doma", () => {
     ).rejects.toThrow();
   });
 
-  it("migration 002 : purge les données du seed de démonstration d'une base V1 existante", async () => {
+  it("migration 003 : remet entièrement à zéro une base V1 contenant le seed de démonstration", async () => {
     const db = await baseV1();
     await remplirCommeLeSeed(db);
 
     await runMigrations(db);
 
-    for (const table of ["produits", "stock_items", "mouvements_stock", "liste_courses", "liste_fond", "parametres", "journal_ia"]) {
-      const row = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`);
-      expect(row?.n, table).toBe(0);
+    for (const [table, n] of Object.entries(await compterContenu(db))) {
+      expect(n, table).toBe(0);
     }
     // Le foyer et ses rayons sont conservés.
     expect((await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM foyers"))?.n).toBe(1);
-    expect((await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version"))?.user_version).toBe(2);
+    expect((await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM rayons"))?.n).toBe(1);
+    expect((await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version"))?.user_version).toBe(3);
   });
 
-  it("migration 002 : ne touche pas une base V1 sans signature du seed (vraies saisies)", async () => {
+  it("migration 003 : remet aussi à zéro une base V1 sans seed (saisies réelles)", async () => {
     const db = await baseV1();
     await db.runAsync("INSERT INTO foyers (id, nom) VALUES ('f1', 'Mon foyer')");
+    await db.runAsync("INSERT INTO rayons (id, foyer_id, nom, ordre) VALUES ('r1', 'f1', 'Épicerie', 3)");
     await db.runAsync(
       "INSERT INTO produits (id, foyer_id, nom, nom_normalise, unite_defaut) VALUES ('p1', 'f1', 'Riz', 'riz', 'kg')",
     );
@@ -114,8 +126,27 @@ describe("migrations Doma", () => {
 
     await runMigrations(db);
 
-    expect((await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM produits"))?.n).toBe(1);
-    expect((await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM stock_items"))?.n).toBe(1);
-    expect((await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version"))?.user_version).toBe(2);
+    for (const [table, n] of Object.entries(await compterContenu(db))) {
+      expect(n, table).toBe(0);
+    }
+    expect((await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM foyers"))?.n).toBe(1);
+    expect((await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM rayons"))?.n).toBe(1);
+  });
+
+  it("migration 003 : s'applique aussi à une base déjà en version 2 (build 7)", async () => {
+    const db = await baseV1();
+    await remplirCommeLeSeed(db);
+    await db.execAsync("PRAGMA user_version = 2");
+    // Contenu ajouté après coup (comme dans une base du build 7)
+    await db.runAsync(
+      "INSERT INTO produits (id, foyer_id, nom, nom_normalise) VALUES ('p_riz', 'f1', 'Riz', 'riz')",
+    );
+
+    await runMigrations(db);
+
+    for (const [table, n] of Object.entries(await compterContenu(db))) {
+      expect(n, table).toBe(0);
+    }
+    expect((await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version"))?.user_version).toBe(3);
   });
 });
