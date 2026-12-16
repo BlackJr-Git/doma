@@ -15,7 +15,53 @@ export interface ArticleInput {
 }
 
 export async function listerListeOuverte(db: Db, foyerId: string): Promise<ListeCourse[]> {
-  return db.getAllAsync<ListeCourse>("SELECT * FROM v_liste_triee WHERE foyer_id = ?", [foyerId]);
+  return db.getAllAsync<ListeCourse>(
+    `SELECT v.*, p.zone_conseillee AS zone_conseillee
+     FROM v_liste_triee v
+     LEFT JOIN produits p ON p.id = v.produit_id
+     WHERE v.foyer_id = ?`,
+    [foyerId],
+  );
+}
+
+export interface ListerListeFond {
+  id: string;
+  produit_id: string;
+  nom: string;
+  declencheur: "bas" | "epuise";
+  sur_liste: number;
+}
+
+/** Produits de la liste de fond, avec présence actuelle dans la liste ouverte. */
+export async function listerListeFond(db: Db, foyerId: string): Promise<ListerListeFond[]> {
+  return db.getAllAsync<ListerListeFond>(
+    `SELECT f.id, f.produit_id, p.nom, f.declencheur,
+       EXISTS(
+         SELECT 1 FROM liste_courses l
+         WHERE l.foyer_id = f.foyer_id AND l.produit_id = f.produit_id
+           AND l.coche = 0 AND l.deleted_at IS NULL
+       ) AS sur_liste
+     FROM liste_fond f
+     JOIN produits p ON p.id = f.produit_id
+     WHERE f.foyer_id = ? AND f.actif = 1 AND f.deleted_at IS NULL
+     ORDER BY p.nom_normalise`,
+    [foyerId],
+  );
+}
+
+/** Retire de la liste ouverte les produits déjà rangés via un ticket (sans recréer de lot). */
+export async function marquerAcheteApresTicket(
+  db: Db,
+  foyerId: string,
+  produitId: string,
+  maintenant: Date = new Date(),
+): Promise<void> {
+  const maintenantIso = iso(maintenant);
+  await db.runAsync(
+    `UPDATE liste_courses SET coche = 1, date_coche = ?, ajoute_au_stock = 1, updated_at = ?
+     WHERE foyer_id = ? AND produit_id = ? AND coche = 0 AND deleted_at IS NULL`,
+    [maintenantIso, maintenantIso, foyerId, produitId],
+  );
 }
 
 export async function ajouterArticle(db: Db, input: ArticleInput): Promise<string> {

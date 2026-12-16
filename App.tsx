@@ -1,84 +1,81 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Pressable,
   SafeAreaView,
-  ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
-import Alert01Icon from "@hugeicons/core-free-icons/Alert01Icon";
-import CheckmarkSquare02Icon from "@hugeicons/core-free-icons/CheckmarkSquare02Icon";
-import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
-import Home01Icon from "@hugeicons/core-free-icons/Home01Icon";
-import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
-import SnowflakeIcon from "@hugeicons/core-free-icons/SnowflakeIcon";
-import WardrobeIcon from "@hugeicons/core-free-icons/Wardrobe01Icon";
+import { StatusBar } from "expo-status-bar";
+import { useFonts } from "expo-font";
+import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from "@expo-google-fonts/dm-sans";
+import { Newsreader_600SemiBold } from "@expo-google-fonts/newsreader";
+import { IBMPlexMono_500Medium } from "@expo-google-fonts/ibm-plex-mono";
 
 import { getDatabase } from "./src/db/client";
 import {
+  ajouterArticle,
   cocherArticle,
-  decocherArticle,
+  listerListeFond,
   listerListeOuverte,
+  marquerAcheteApresTicket,
+  type ListerListeFond,
 } from "./src/db/repositories/courses";
+import { upsertProduit } from "./src/db/repositories/produits";
 import {
   changerNiveau,
+  entrerLot,
   listerBientotPerimes,
   listerStockActif,
+  transferer,
 } from "./src/db/repositories/stock";
 import type { ListeCourse, Niveau, StockActif, Zone } from "./src/db/types";
+import { TICKET_DEMO } from "./src/data/ticketDemo";
+import { AccueilScreen } from "./src/screens/Accueil";
+import { AssistantScreen } from "./src/screens/Assistant";
+import { CoursesScreen } from "./src/screens/Courses";
+import { StockScreen } from "./src/screens/Stock";
+import { ValidationTicketScreen, type LigneTicket } from "./src/screens/ValidationTicket";
+import { Banniere, Entete, NavBas, type Onglet } from "./src/ui/composants";
+import { C, F } from "./src/ui/theme";
+import { heureCourte } from "./src/ui/format";
 
-type Onglet = "accueil" | "stock" | "liste";
+type Route = { nom: Onglet; zone?: Zone } | { nom: "ticket" };
 
-const COULEURS = {
-  fond: "#F7F3EC",
-  carte: "#FFFFFF",
-  encre: "#1F2937",
-  discret: "#6B7280",
-  accent: "#C4553B",
-  accentDoux: "#F3DCD4",
-  vert: "#4F6F52",
-  vertDoux: "#E3EDE2",
-  ambre: "#B7791F",
-  ambreDoux: "#FBEDD2",
-  bordure: "#E8E1D6",
-};
-
-const ZONES: { cle: Zone; label: string; icone: IconSvgElement }[] = [
-  { cle: "frigo", label: "Frigo", icone: FridgeIcon },
-  { cle: "congelateur", label: "Congélateur", icone: SnowflakeIcon },
-  { cle: "placard", label: "Placard", icone: WardrobeIcon },
-];
-
-const NIVEAUX: Record<Niveau, { label: string; suivant: Niveau }> = {
-  ok: { label: "OK", suivant: "bas" },
-  bas: { label: "Presque fini", suivant: "epuise" },
-  epuise: { label: "Plus rien", suivant: "ok" },
-};
+const NIVEAU_SUIVANT: Record<Niveau, Niveau> = { ok: "bas", bas: "epuise", epuise: "ok" };
 
 export default function App() {
-  const [onglet, setOnglet] = useState<Onglet>("accueil");
+  const [policesPretes, erreurPolice] = useFonts({
+    Newsreader_600SemiBold,
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_600SemiBold,
+    DMSans_700Bold,
+    IBMPlexMono_500Medium,
+  });
+
+  const [route, setRoute] = useState<Route>({ nom: "accueil" });
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
   const [stock, setStock] = useState<StockActif[]>([]);
   const [bientot, setBientot] = useState<StockActif[]>([]);
   const [liste, setListe] = useState<ListeCourse[]>([]);
+  const [fond, setFond] = useState<ListerListeFond[]>([]);
   const [message, setMessage] = useState<string | null>(null);
 
   const rafraichir = useCallback(async () => {
     const { db, foyerId } = await getDatabase();
-    const [s, b, l] = await Promise.all([
+    const [s, b, l, f] = await Promise.all([
       listerStockActif(db, foyerId),
       listerBientotPerimes(db, foyerId),
       listerListeOuverte(db, foyerId),
+      listerListeFond(db, foyerId),
     ]);
     setStock(s);
     setBientot(b);
     setListe(l);
+    setFond(f);
   }, []);
 
   useEffect(() => {
@@ -86,6 +83,12 @@ export default function App() {
       .catch((e) => setErreur(e instanceof Error ? e.message : String(e)))
       .finally(() => setChargement(false));
   }, [rafraichir]);
+
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(timer);
+  }, [message]);
 
   const appliquer = async (action: () => Promise<void>) => {
     try {
@@ -99,11 +102,35 @@ export default function App() {
   const cyclerNiveau = (item: StockActif) =>
     appliquer(async () => {
       const { db } = await getDatabase();
-      await changerNiveau(db, item.id, NIVEAUX[item.niveau].suivant);
+      await changerNiveau(db, item.id, NIVEAU_SUIVANT[item.niveau]);
     });
 
-  const cocher = (item: ListeCourse) =>
-    appliquer(async () => {
+  const congeler = async (item: StockActif) => {
+    await appliquer(async () => {
+      const { db } = await getDatabase();
+      await transferer(db, item.id, "congelateur");
+      setMessage(`${item.nom} déplacé au congélateur.`);
+    });
+  };
+
+  const ajouterCourses = async (item: StockActif) => {
+    await appliquer(async () => {
+      const { db, foyerId } = await getDatabase();
+      await ajouterArticle(db, { foyerId, produitId: item.produit_id, raison: "assistant" });
+      setMessage(`${item.nom} ajouté à la liste de courses.`);
+    });
+  };
+
+  const creerAuStock = async (nom: string, zone: Zone) => {
+    await appliquer(async () => {
+      const { db, foyerId } = await getDatabase();
+      const produitId = await upsertProduit(db, foyerId, { nom, zoneConseillee: zone });
+      await entrerLot(db, { foyerId, produitId, zone, source: "manuel" });
+    });
+  };
+
+  const cocher = async (item: ListeCourse) => {
+    await appliquer(async () => {
       const { db } = await getDatabase();
       await cocherArticle(db, item.id);
       setMessage(
@@ -112,350 +139,127 @@ export default function App() {
           : `${item.libelle} coché (aucun produit associé, pas d'entrée en stock).`,
       );
     });
+  };
 
-  const decocher = (item: ListeCourse) =>
-    appliquer(async () => {
-      const { db } = await getDatabase();
-      await decocherArticle(db, item.id);
-      setMessage(`${item.libelle} remis dans la liste.`);
+  const validerTicket = async (lignes: LigneTicket[]) => {
+    await appliquer(async () => {
+      const { db, foyerId } = await getDatabase();
+      for (const l of lignes) {
+        const produitId = await upsertProduit(db, foyerId, {
+          nom: l.nom,
+          zoneConseillee: l.zoneSuggeree,
+          dureeFrigoJ: l.zoneSuggeree === "frigo" ? 7 : null,
+          dureeCongelateurJ: l.zoneSuggeree === "congelateur" ? 180 : null,
+          dureePlacardJ: l.zoneSuggeree === "placard" ? 365 : null,
+          uniteDefaut: l.unite ?? null,
+        });
+        await entrerLot(db, {
+          foyerId,
+          produitId,
+          zone: l.zoneSuggeree,
+          quantite: l.quantite ?? null,
+          unite: l.unite ?? null,
+          source: "ticket",
+        });
+        await marquerAcheteApresTicket(db, foyerId, produitId);
+      }
+      setMessage(`${lignes.length} article${lignes.length > 1 ? "s" : ""} rangé${lignes.length > 1 ? "s" : ""} dans le stock.`);
     });
+  };
 
-  const compterZone = (zone: Zone) => stock.filter((s) => s.zone === zone).length;
-
-  if (chargement) {
+  if ((!policesPretes && !erreurPolice) || chargement) {
     return (
-      <SafeAreaView style={[styles.ecran, styles.centre]}>
-        <ActivityIndicator color={COULEURS.accent} />
-        <Text style={styles.discret}>Préparation du foyer…</Text>
+      <SafeAreaView style={[st.ecran, st.centre]}>
+        <ActivityIndicator color={C.primary} />
+        <Text style={{ fontFamily: F.regular, fontSize: 14, color: C.onSurfaceVariant }}>
+          Préparation du foyer…
+        </Text>
       </SafeAreaView>
     );
   }
 
   if (erreur) {
     return (
-      <SafeAreaView style={[styles.ecran, styles.centre]}>
-        <Text style={styles.titre}>Impossible d'ouvrir la base locale</Text>
-        <Text style={styles.discret}>{erreur}</Text>
+      <SafeAreaView style={[st.ecran, st.centre]}>
+        <Text style={{ fontFamily: F.semibold, fontSize: 16, color: C.onSurface, textAlign: "center" }}>
+          Impossible d'ouvrir la base locale
+        </Text>
+        <Text style={{ fontFamily: F.regular, fontSize: 14, color: C.onSurfaceVariant, textAlign: "center" }}>
+          {erreur}
+        </Text>
       </SafeAreaView>
     );
   }
 
+  const onglet: Onglet = route.nom === "ticket" ? "stock" : route.nom;
+
   return (
-    <SafeAreaView style={styles.ecran}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.entete}>
-        <Text style={styles.marque}>Doma</Text>
-        <Text style={styles.dateJour}>
-          {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
-        </Text>
-      </View>
+    <SafeAreaView style={st.ecran}>
+      <StatusBar style="dark" />
+      <View style={st.cadre}>
+        {route.nom === "ticket" ? (
+          <ValidationTicketScreen
+            lignes={TICKET_DEMO}
+            estDemo
+            onRetour={() => setRoute({ nom: "stock" })}
+            onValider={validerTicket}
+          />
+        ) : (
+          <>
+            <Entete statut={`${heureCourte()} · Maison`} />
+            {message ? (
+              <View style={st.zoneBanniere}>
+                <Banniere texte={message} onFermer={() => setMessage(null)} />
+              </View>
+            ) : null}
 
-      <ScrollView contentContainerStyle={styles.contenu}>
-        {message && (
-          <Pressable onPress={() => setMessage(null)} style={styles.bandeau}>
-            <Text style={styles.bandeauTexte}>{message} · toucher pour fermer</Text>
-          </Pressable>
+            {route.nom === "accueil" && (
+              <AccueilScreen
+                stock={stock}
+                bientot={bientot}
+                liste={liste}
+                onCongeler={congeler}
+                onAjouterCourses={ajouterCourses}
+                onOuvrirCourses={() => setRoute({ nom: "courses" })}
+                onOuvrirStock={(zone) => setRoute({ nom: "stock", zone })}
+                onScan={() => setRoute({ nom: "ticket" })}
+              />
+            )}
+
+            {route.nom === "stock" && (
+              <StockScreen
+                stock={stock}
+                zoneInitiale={route.zone ?? null}
+                onCycler={cyclerNiveau}
+                onPhotoTicket={() => setRoute({ nom: "ticket" })}
+                onAjouter={creerAuStock}
+              />
+            )}
+
+            {route.nom === "courses" && (
+              <CoursesScreen liste={liste} fond={fond} stock={stock} onCocher={cocher} />
+            )}
+
+            {route.nom === "assistant" && <AssistantScreen />}
+
+            <NavBas onglet={onglet} onChange={(o) => setRoute({ nom: o })} />
+          </>
         )}
-
-        {onglet === "accueil" && (
-          <Accueil stock={stock} bientot={bientot} liste={liste} compterZone={compterZone} />
-        )}
-
-        {onglet === "stock" && <Stock stock={stock} onCycler={cyclerNiveau} />}
-
-        {onglet === "liste" && <Liste liste={liste} onCocher={cocher} onDecocher={decocher} />}
-      </ScrollView>
-
-      <View style={styles.onglets}>
-        {(
-          [
-            { cle: "accueil", label: "Aujourd'hui", icone: Home01Icon },
-            { cle: "stock", label: "Stock", icone: FridgeIcon },
-            { cle: "liste", label: "Liste", icone: ShoppingCart01Icon },
-          ] as { cle: Onglet; label: string; icone: IconSvgElement }[]
-        ).map((o) => (
-          <Pressable
-            key={o.cle}
-            onPress={() => setOnglet(o.cle)}
-            style={[styles.onglet, onglet === o.cle && styles.ongletActif]}
-          >
-            <HugeiconsIcon
-              icon={o.icone}
-              size={20}
-              color={onglet === o.cle ? "#FFFFFF" : COULEURS.discret}
-              strokeWidth={1.8}
-            />
-            <Text style={[styles.ongletTexte, onglet === o.cle && styles.ongletTexteActif]}>{o.label}</Text>
-          </Pressable>
-        ))}
       </View>
     </SafeAreaView>
   );
 }
 
-function Accueil({
-  stock,
-  bientot,
-  liste,
-  compterZone,
-}: {
-  stock: StockActif[];
-  bientot: StockActif[];
-  liste: ListeCourse[];
-  compterZone: (z: Zone) => number;
-}) {
-  return (
-    <>
-      <View style={styles.carte}>
-        <View style={styles.enteteCarte}>
-          <HugeiconsIcon icon={Alert01Icon} size={18} color={COULEURS.ambre} strokeWidth={1.8} />
-          <Text style={styles.carteTitre}>À consommer bientôt</Text>
-        </View>
-        {bientot.length === 0 ? (
-          <Text style={styles.discret}>Rien ne périme dans les 2 jours. Profites-en.</Text>
-        ) : (
-          bientot.map((item) => (
-            <View key={item.id} style={styles.ligne}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.ligneTitre}>{item.nom}</Text>
-                <Text style={styles.discret}>{item.zone === "frigo" ? "Frigo" : item.zone}</Text>
-              </View>
-              <View style={styles.pastilleAmbre}>
-                <Text style={styles.pastilleAmbreTexte}>
-                  {item.date_peremption_estimee ? joursRestants(item.date_peremption_estimee) : "—"}
-                </Text>
-              </View>
-            </View>
-          ))
-        )}
-      </View>
-
-      <View style={styles.carte}>
-        <View style={styles.enteteCarte}>
-          <HugeiconsIcon icon={ShoppingCart01Icon} size={18} color={COULEURS.accent} strokeWidth={1.8} />
-          <Text style={styles.carteTitre}>Liste de courses</Text>
-        </View>
-        {liste.length === 0 ? (
-          <Text style={styles.discret}>Liste vide : tout est là.</Text>
-        ) : (
-          <>
-            <Text style={styles.grandNombre}>{liste.length}</Text>
-            <Text style={styles.discret}>article{liste.length > 1 ? "s" : ""} à acheter</Text>
-            {liste.slice(0, 4).map((item) => (
-              <Text key={item.id} style={styles.ligneTitre}>
-                • {item.libelle}
-              </Text>
-            ))}
-            {liste.length > 4 && <Text style={styles.discret}>… et {liste.length - 4} autres</Text>}
-          </>
-        )}
-      </View>
-
-      <View style={styles.carte}>
-        <View style={styles.enteteCarte}>
-          <HugeiconsIcon icon={FridgeIcon} size={18} color={COULEURS.encre} strokeWidth={1.8} />
-          <Text style={styles.carteTitre}>Mon stock</Text>
-        </View>
-        <View style={styles.zones}>
-          {ZONES.map((z) => (
-            <View key={z.cle} style={styles.zoneCarreau}>
-              <HugeiconsIcon icon={z.icone} size={22} color={COULEURS.accent} strokeWidth={1.8} />
-              <Text style={styles.grandNombre}>{compterZone(z.cle)}</Text>
-              <Text style={styles.discret}>{z.label}</Text>
-            </View>
-          ))}
-        </View>
-        <Text style={styles.discret}>
-          {stock.length} lot{stock.length > 1 ? "s" : ""} en stock
-        </Text>
-      </View>
-    </>
-  );
-}
-
-function Stock({ stock, onCycler }: { stock: StockActif[]; onCycler: (item: StockActif) => void }) {
-  return (
-    <>
-      {ZONES.map((z) => {
-        const items = stock.filter((s) => s.zone === z.cle);
-        return (
-          <View key={z.cle} style={styles.carte}>
-            <View style={styles.enteteCarte}>
-              <HugeiconsIcon icon={z.icone} size={20} color={COULEURS.accent} strokeWidth={1.8} />
-              <Text style={styles.carteTitre}>{z.label}</Text>
-            </View>
-            {items.length === 0 ? (
-              <Text style={styles.discret}>Aucun lot dans cette zone.</Text>
-            ) : (
-              items.map((item) => (
-                <Pressable key={item.id} onPress={() => onCycler(item)} style={styles.ligne}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.ligneTitre}>{item.nom}</Text>
-                    <Text style={styles.discret}>
-                      {item.quantite != null ? `${item.quantite} ${item.unite ?? ""}` : "quantité libre"}
-                      {item.date_peremption_estimee ? ` · ${joursRestants(item.date_peremption_estimee)}` : ""}
-                    </Text>
-                  </View>
-                  <View style={niveauStyle(item.niveau)}>
-                    <Text style={niveauTexteStyle(item.niveau)}>{NIVEAUX[item.niveau].label}</Text>
-                  </View>
-                </Pressable>
-              ))
-            )}
-            {items.length > 0 && <Text style={styles.aide}>Toucher un lot pour changer son niveau.</Text>}
-          </View>
-        );
-      })}
-    </>
-  );
-}
-
-function Liste({
-  liste,
-  onCocher,
-}: {
-  liste: ListeCourse[];
-  onCocher: (item: ListeCourse) => void;
-  onDecocher: (item: ListeCourse) => void;
-}) {
-  return (
-    <View style={styles.carte}>
-      <View style={styles.enteteCarte}>
-        <HugeiconsIcon icon={ShoppingCart01Icon} size={18} color={COULEURS.accent} strokeWidth={1.8} />
-        <Text style={styles.carteTitre}>À acheter</Text>
-      </View>
-      {liste.length === 0 ? (
-        <Text style={styles.discret}>Rien à acheter pour le moment.</Text>
-      ) : (
-        liste.map((item) => (
-          <Pressable key={item.id} onPress={() => onCocher(item)} style={styles.ligne}>
-            <HugeiconsIcon icon={CheckmarkSquare02Icon} size={22} color={COULEURS.accent} strokeWidth={1.8} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.ligneTitre}>{item.libelle}</Text>
-              <Text style={styles.discret}>
-                {item.rayon ?? "Sans rayon"}
-                {item.magasin ? ` · ${item.magasin === "marche" ? "Marché" : "Supermarché"}` : ""}
-                {` · ${raisonLabel(item.raison)}`}
-              </Text>
-            </View>
-          </Pressable>
-        ))
-      )}
-      <Text style={styles.aide}>Toucher un article le coche et l'entre dans le stock.</Text>
-    </View>
-  );
-}
-
-function joursRestants(peremption: string): string {
-  const ms = new Date(peremption).getTime() - Date.now();
-  const jours = Math.ceil(ms / (24 * 3600 * 1000));
-  if (jours <= 0) return "aujourd'hui";
-  if (jours === 1) return "demain";
-  return `dans ${jours} j`;
-}
-
-function raisonLabel(raison: ListeCourse["raison"]): string {
-  switch (raison) {
-    case "fond":
-      return "liste de fond";
-    case "epuise":
-      return "épuisé";
-    case "assistant":
-      return "assistant";
-    case "menu":
-      return "menu";
-    default:
-      return "ajout manuel";
-  }
-}
-
-function niveauStyle(niveau: Niveau) {
-  return [
-    styles.pastille,
-    niveau === "ok" ? styles.pastilleVerte : niveau === "bas" ? styles.pastilleAmbre : styles.pastilleRouge,
-  ];
-}
-
-function niveauTexteStyle(niveau: Niveau) {
-  return [
-    styles.pastilleTexte,
-    niveau === "ok" ? styles.texteVert : niveau === "bas" ? styles.texteAmbre : styles.texteRouge,
-  ];
-}
-
-const styles = StyleSheet.create({
-  ecran: { flex: 1, backgroundColor: COULEURS.fond },
+const st = StyleSheet.create({
+  ecran: { flex: 1, backgroundColor: C.surface },
   centre: { alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
-  titre: { fontSize: 18, fontWeight: "700", color: COULEURS.encre, textAlign: "center" },
-  entete: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-  },
-  marque: { fontSize: 30, fontWeight: "800", color: COULEURS.accent, letterSpacing: -0.5 },
-  dateJour: { fontSize: 13, color: COULEURS.discret },
-  contenu: { padding: 16, paddingBottom: 32, gap: 14 },
-  carte: {
-    backgroundColor: COULEURS.carte,
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: COULEURS.bordure,
-  },
-  carteTitre: { fontSize: 16, fontWeight: "700", color: COULEURS.encre },
-  enteteCarte: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
-  discret: { fontSize: 13, color: COULEURS.discret },
-  grandNombre: { fontSize: 34, fontWeight: "800", color: COULEURS.encre, marginTop: 4 },
-  ligne: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COULEURS.bordure,
-  },
-  ligneTitre: { fontSize: 15, fontWeight: "600", color: COULEURS.encre, marginTop: 6 },
-  pastille: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  pastilleTexte: { fontSize: 12, fontWeight: "700" },
-  pastilleVerte: { backgroundColor: COULEURS.vertDoux },
-  texteVert: { color: COULEURS.vert },
-  texteAmbre: { color: COULEURS.ambre },
-  pastilleAmbre: { backgroundColor: COULEURS.ambreDoux, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  pastilleAmbreTexte: { color: COULEURS.ambre, fontSize: 12, fontWeight: "700" },
-  pastilleRouge: { backgroundColor: COULEURS.accentDoux },
-  texteRouge: { color: COULEURS.accent },
-  zones: { flexDirection: "row", gap: 10, marginVertical: 10 },
-  zoneCarreau: {
+  cadre: {
     flex: 1,
-    alignItems: "center",
-    backgroundColor: COULEURS.fond,
-    borderRadius: 14,
-    paddingVertical: 12,
+    width: "100%",
+    maxWidth: 448,
+    alignSelf: "center",
+    backgroundColor: C.surface,
+    overflow: "hidden",
   },
-  aide: { fontSize: 12, color: COULEURS.discret, marginTop: 8, fontStyle: "italic" },
-  bandeau: { backgroundColor: COULEURS.vertDoux, borderRadius: 12, padding: 12 },
-  bandeauTexte: { color: COULEURS.vert, fontSize: 13, fontWeight: "600" },
-  cercle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: COULEURS.accent,
-  },
-  onglets: {
-    flexDirection: "row",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 8,
-    borderTopWidth: 1,
-    borderTopColor: COULEURS.bordure,
-    backgroundColor: COULEURS.carte,
-  },
-  onglet: { flex: 1, paddingVertical: 8, borderRadius: 12, alignItems: "center", gap: 3 },
-  ongletActif: { backgroundColor: COULEURS.accent },
-  ongletTexte: { fontSize: 14, fontWeight: "600", color: COULEURS.discret },
-  ongletTexteActif: { color: "#FFFFFF" },
+  zoneBanniere: { paddingHorizontal: 16, paddingTop: 8 },
 });

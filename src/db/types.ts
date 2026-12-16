@@ -68,6 +68,7 @@ export interface ListeCourse {
   libelle: string;
   rayon: string | null;
   ordre_rayon: number;
+  zone_conseillee?: Zone | null;
 }
 
 export interface ListeFond {
