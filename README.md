@@ -64,7 +64,7 @@ tests/                   # vitest
 
 ## Règles déjà implémentées (V1)
 
-- Migration incrémentale `PRAGMA user_version` (idempotente)
+- Migration incrémentale `PRAGMA user_version` (idempotente) — migration 2 : purge le seed de démonstration des anciennes installations (si sa signature est présente), sans toucher aux bases sans seed
 - Démarrage sur un foyer vide : seules les tables de référence (foyer + 6 rayons) sont créées, aucune donnée fictive
 - Péremption estimée : date d'entrée + durée de la zone, puis minimum avec ouverture + durée après ouverture
 - Transfert de zone : péremption recalculée, `date_congelation` renseignée, mouvement `transfert`
