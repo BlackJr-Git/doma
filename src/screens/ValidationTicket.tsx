@@ -30,6 +30,16 @@ interface Props {
 
 const ORDRE_ZONES: Zone[] = ["frigo", "congelateur", "placard"];
 
+/** Affiche la quantité selon l'unité : « (x2) » pour les pièces, « (500 g) » pour les poids/volumes. */
+function suffixeQuantite(ligne: LigneTicket): string {
+  if (ligne.quantite == null) return "";
+  const unite = (ligne.unite ?? "").trim().toLowerCase();
+  if (!unite || unite === "pièce" || unite === "pièces" || unite === "piece" || unite === "pieces") {
+    return ligne.quantite > 1 ? ` (x${ligne.quantite})` : "";
+  }
+  return ` (${ligne.quantite} ${unite})`;
+}
+
 export function ValidationTicketScreen({ lignes, onRetour, onValider, estDemo }: Props) {
   const [exclues, setExclues] = useState<string[]>([]);
   const [zones, setZones] = useState<Record<string, Zone>>(() =>
@@ -144,7 +154,7 @@ export function ValidationTicketScreen({ lignes, onRetour, onValider, estDemo }:
                         ]}
                       >
                         {ligne.nom}
-                        {ligne.quantite && ligne.quantite > 1 ? ` (x${ligne.quantite})` : ""}
+                        {suffixeQuantite(ligne)}
                       </Text>
                       {ligne.note ? <Text style={T.labelMd}>{ligne.note}</Text> : null}
                     </View>

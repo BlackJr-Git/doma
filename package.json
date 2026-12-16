@@ -24,6 +24,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "~19.3.0",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   },
@@ -33,7 +34,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ai": "tsx server/index.ts",
+    "typecheck:server": "tsc -p server/tsconfig.json --noEmit"
   },
   "private": true
 }

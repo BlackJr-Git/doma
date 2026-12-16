@@ -3,15 +3,19 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 
 import { HugeiconsIcon } from "@hugeicons/react-native";
 import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
-import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
 import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
-import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
 
 import { Chip } from "../ui/composants";
 import { C, F, R, S, T } from "../ui/theme";
+import {
+  demanderAssistant,
+  type ActionIA,
+  type ContexteIA,
+  type MessageIA,
+} from "../features/ai/client";
 
 interface Message {
   id: string;
@@ -20,40 +24,131 @@ interface Message {
   meta?: string;
 }
 
-const MESSAGES_INITIAUX: Message[] = [
-  { id: "u1", role: "user", texte: "Qu'est-ce que j'ai au congélateur pour ce soir ?" },
-  {
-    id: "d1",
-    role: "doma",
-    meta: "Doma · Congélateur (9 articles)",
-    texte:
-      "Vous avez 2 pots de sauce tomate maison, du pain de campagne tranché (4 tranches) et des petits pois extra-fins.",
-  },
-  { id: "u2", role: "user", texte: "J'ai fini la crème fraîche aussi." },
-];
+interface ActionEnAttente {
+  id: string;
+  action: ActionIA;
+}
 
-const SUGGESTIONS = ["J'ai fini le lait", "Au congélateur ?", "Ajoute du café"];
+interface Props {
+  contexte: ContexteIA;
+  iaDisponible: boolean;
+  onAppliquerActions: (actions: ActionIA[]) => Promise<string[]>;
+}
 
-/** Écran Assistant — maquette assistant_doma.html (fil de discussion + validation d'action). */
-export function AssistantScreen() {
-  const [messages, setMessages] = useState<Message[]>(MESSAGES_INITIAUX);
+const SUGGESTIONS = ["Qu'est-ce que j'ai au congélateur ?", "J'ai fini le lait", "Ajoute du café à la liste"];
+
+function decrireAction(action: ActionIA): { titre: string; texte: string } {
+  const p = action.params ?? {};
+  const nom = String(p.produit ?? p.produit_ou_libelle ?? "ce produit");
+  switch (action.outil) {
+    case "retirer_stock":
+      return {
+        titre: p.raison === "jete" ? `Jeter ${nom}` : `Retirer ${nom}`,
+        texte:
+          p.raison === "jete"
+            ? `Marquer « ${nom} » comme jeté ?`
+            : `Marquer « ${nom} » comme consommé et le sortir du stock ?`,
+      };
+    case "transferer":
+      return {
+        titre: `Déplacer ${nom}`,
+        texte: `Transférer « ${nom} » vers ${String(p.zone_vers ?? "une autre zone")} ?`,
+      };
+    case "retirer_liste":
+      return { titre: "Retirer de la liste", texte: `Retirer « ${nom} » de la liste de courses ?` };
+    default:
+      return { titre: nom, texte: action.outil };
+  }
+}
+
+/** Écran Assistant — fil réel branché sur le moteur IA local (server/). */
+export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions }: Props) {
+  const [messages, setMessages] = useState<Message[]>([
+    {
+      id: "w",
+      role: "doma",
+      meta: "Doma",
+      texte:
+        "Bonjour ! Demandez-moi ce que vous avez dans le stock, ou dites « j'ai fini le lait » pour ajuster un niveau.",
+    },
+  ]);
   const [saisie, setSaisie] = useState("");
-  const [etatAction, setEtatAction] = useState<"en_attente" | "validee" | "annulee">("en_attente");
+  const [envoi, setEnvoi] = useState(false);
+  const [enAttente, setEnAttente] = useState<ActionEnAttente[]>([]);
 
-  const envoyer = () => {
-    const valeur = saisie.trim();
-    if (!valeur) return;
+  const ajouter = (m: Message) => setMessages((prev) => [...prev, m]);
+
+  const envoyer = async () => {
+    const texte = saisie.trim();
+    if (!texte || envoi) return;
+    setSaisie("");
+    setEnvoi(true);
     const base = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    setMessages((prev) => [
-      ...prev,
-      { id: `u-${base}`, role: "user", texte: valeur },
-      {
+
+    const historique: MessageIA[] = messages
+      .filter((m) => m.id !== "w")
+      .slice(-8)
+      .map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.texte }));
+
+    ajouter({ id: `u-${base}`, role: "user", texte });
+
+    if (!iaDisponible) {
+      ajouter({
         id: `d-${base}`,
         role: "doma",
-        texte: "C'est noté : je prépare la mise à jour locale correspondante pour votre validation.",
-      },
-    ]);
-    setSaisie("");
+        meta: "Doma · hors ligne",
+        texte: "Le moteur IA local n'est pas joignable. Lancez `npm run ai` puis réessayez.",
+      });
+      setEnvoi(false);
+      return;
+    }
+
+    try {
+      const reponse = await demanderAssistant(texte, historique, contexte);
+      ajouter({ id: `d-${base}`, role: "doma", meta: "Doma", texte: reponse.reponse });
+
+      const directes = reponse.actions.filter((a) => !a.confirmation_requise);
+      const aConfirmer = reponse.actions.filter((a) => a.confirmation_requise);
+
+      if (directes.length > 0) {
+        const faits = await onAppliquerActions(directes);
+        if (faits.length > 0) {
+          ajouter({ id: `f-${base}`, role: "doma", meta: "Doma · stock mis à jour", texte: faits.join("\n") });
+        }
+      }
+
+      if (aConfirmer.length > 0) {
+        setEnAttente((prev) => [
+          ...prev,
+          ...aConfirmer.map((action, i) => ({ id: `p-${base}-${i}`, action })),
+        ]);
+      }
+    } catch (e) {
+      ajouter({
+        id: `e-${base}`,
+        role: "doma",
+        meta: "Doma · erreur",
+        texte: `Je n'arrive pas à joindre le moteur IA (${e instanceof Error ? e.message : String(e)}).`,
+      });
+    } finally {
+      setEnvoi(false);
+    }
+  };
+
+  const confirmer = async (item: ActionEnAttente) => {
+    setEnAttente((prev) => prev.filter((p) => p.id !== item.id));
+    const faits = await onAppliquerActions([item.action]);
+    ajouter({
+      id: `c-${item.id}`,
+      role: "doma",
+      meta: "Doma · action appliquée",
+      texte: faits.length > 0 ? faits.join("\n") : "Action appliquée.",
+    });
+  };
+
+  const annuler = (item: ActionEnAttente) => {
+    setEnAttente((prev) => prev.filter((p) => p.id !== item.id));
+    ajouter({ id: `a-${item.id}`, role: "doma", meta: "Doma", texte: "Aucune modification effectuée." });
   };
 
   return (
@@ -62,6 +157,11 @@ export function AssistantScreen() {
         <View style={{ gap: S.xs }}>
           <Text style={T.display}>Assistant Doma</Text>
           <Text style={T.bodyVariant}>Dictez un changement ou posez une question sur votre stock.</Text>
+          {!iaDisponible ? (
+            <Text style={[T.labelMd, { color: C.warning }]}>
+              Moteur IA local hors ligne — lancez « npm run ai » dans le projet.
+            </Text>
+          ) : null}
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: S.sm, paddingBottom: S.xs }}>
@@ -87,52 +187,45 @@ export function AssistantScreen() {
             ),
           )}
 
-          {/* Carte d'action à valider */}
-          <View style={st.carteAction}>
-            {etatAction === "en_attente" ? (
-              <>
+          {enAttente.map((item) => {
+            const description = decrireAction(item.action);
+            return (
+              <View key={item.id} style={st.carteAction}>
                 <View style={{ flexDirection: "row", alignItems: "flex-start", gap: S.sm }}>
                   <View style={{ flex: 1, gap: S.xs }}>
                     <Text style={st.labelAction}>Action proposée</Text>
-                    <Text style={T.titleMd}>Crème fraîche épaisse</Text>
+                    <Text style={T.titleMd}>{description.titre}</Text>
                   </View>
                   <HugeiconsIcon icon={FridgeIcon} size={20} color={C.primary} strokeWidth={1.8} />
                 </View>
-                <Text style={T.bodyVariant}>
-                  Passer à « Plus rien » au frigo et l'ajouter au rayon Frais pour le Supermarché ?
-                </Text>
+                <Text style={T.bodyVariant}>{description.texte}</Text>
                 <View style={st.actions}>
                   <Pressable
-                    onPress={() => setEtatAction("validee")}
+                    onPress={() => void confirmer(item)}
                     style={({ pressed }) => [st.bouton, st.boutonPrimaire, pressed && { opacity: 0.85 }]}
                   >
                     <HugeiconsIcon icon={Tick02Icon} size={18} color={C.onPrimary} strokeWidth={1.8} />
                     <Text style={[T.labelLg, { color: C.onPrimary }]}>Valider</Text>
                   </Pressable>
                   <Pressable
-                    onPress={() => setEtatAction("annulee")}
+                    onPress={() => annuler(item)}
                     style={({ pressed }) => [st.bouton, st.boutonSecondaire, pressed && { opacity: 0.85 }]}
                   >
                     <Text style={[T.labelLg, { color: C.onSurface }]}>Annuler</Text>
                   </Pressable>
                 </View>
-              </>
-            ) : (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm }}>
-                <HugeiconsIcon
-                  icon={etatAction === "validee" ? CheckmarkCircle02Icon : Undo02Icon}
-                  size={20}
-                  color={etatAction === "validee" ? C.success : C.onSurfaceVariant}
-                  strokeWidth={1.8}
-                />
-                <Text style={[T.body, { flex: 1, color: etatAction === "validee" ? C.onSurface : C.onSurfaceVariant }]}>
-                  {etatAction === "validee"
-                    ? "Crème fraîche passée à « Plus rien » et ajoutée aux courses."
-                    : "Aucune modification effectuée."}
-                </Text>
               </View>
-            )}
-          </View>
+            );
+          })}
+
+          {envoi ? (
+            <View style={st.bulleDoma}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: S.xs }}>
+                <HugeiconsIcon icon={SparklesIcon} size={16} color={C.primary} strokeWidth={1.8} />
+                <Text style={st.metaDoma}>Doma · réflexion…</Text>
+              </View>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -142,7 +235,7 @@ export function AssistantScreen() {
           <TextInput
             value={saisie}
             onChangeText={setSaisie}
-            onSubmitEditing={envoyer}
+            onSubmitEditing={() => void envoyer()}
             placeholder="Dire ou écrire une action…"
             placeholderTextColor={C.onSurfaceVariant}
             style={st.champ}
@@ -151,7 +244,7 @@ export function AssistantScreen() {
           <Pressable style={st.iconeClair} accessibilityLabel="Dictée vocale" onPress={() => setSaisie("")}>
             <HugeiconsIcon icon={Mic01Icon} size={18} color={C.primary} strokeWidth={1.8} />
           </Pressable>
-          <Pressable style={st.iconePrimaire} accessibilityLabel="Envoyer le message" onPress={envoyer}>
+          <Pressable style={st.iconePrimaire} accessibilityLabel="Envoyer le message" onPress={() => void envoyer()}>
             <HugeiconsIcon icon={ArrowUp02Icon} size={18} color={C.onPrimary} strokeWidth={1.8} />
           </Pressable>
         </View>

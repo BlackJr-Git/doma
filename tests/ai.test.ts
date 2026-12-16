@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+
+import { normaliserActions } from "../server/actions";
+import { actionSchema, reponseAssistantSchema, reponseTicketSchema } from "../server/schemas";
+
+describe("schémas du moteur IA", () => {
+  it("valide une réponse de ticket structurée", () => {
+    const parse = reponseTicketSchema.safeParse({
+      magasin: "supermarche",
+      articles: [
+        {
+          libelle_ticket: "LAIT DEMI ECREM 1L x2",
+          nom: "Lait",
+          quantite: 2,
+          unite: "L",
+          zone_conseillee: "frigo",
+          note: "Retiré des courses",
+          confiance: 0.95,
+        },
+      ],
+      lignes_ignorees: ["TOTAL"],
+    });
+    expect(parse.success).toBe(true);
+  });
+
+  it("rejette un ticket sans article ou avec une zone inconnue", () => {
+    expect(reponseTicketSchema.safeParse({ magasin: "supermarche", articles: [] }).success).toBe(false);
+    expect(
+      reponseTicketSchema.safeParse({
+        articles: [{ nom: "Lait", zone_conseillee: "grenier" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("applique la règle de confirmation : suppressions, jetés et transferts", () => {
+    const actions = [
+      { outil: "ajouter_stock", params: { produit: "Tomates", zone: "frigo" } },
+      { outil: "changer_niveau", params: { produit: "Lait", niveau: "epuise" } },
+      { outil: "retirer_stock", params: { produit: "Lait", raison: "jete" } },
+      { outil: "transferer", params: { produit: "Poulet", zone_vers: "congelateur" } },
+      { outil: "ajouter_liste", params: { produit_ou_libelle: "Café" } },
+    ].map((a) => actionSchema.parse(a));
+
+    const normalisees = normaliserActions(actions);
+    expect(normalisees.map((a) => a.confirmation_requise)).toEqual([false, false, true, true, false]);
+  });
+
+  it("valide une réponse d'assistant avec actions", () => {
+    const parse = reponseAssistantSchema.safeParse({
+      reponse: "Tu as du poulet au congélateur.",
+      actions: [{ outil: "consulter_stock", params: { zone: "congelateur" } }],
+    });
+    expect(parse.success).toBe(true);
+  });
+});

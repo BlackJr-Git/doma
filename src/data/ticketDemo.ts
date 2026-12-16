@@ -4,6 +4,21 @@ import type { LigneTicket } from "../screens/ValidationTicket";
  * Ticket d'exemple affiché quand on touche « Photo ticket » tant que la
  * lecture photo n'est pas branchée (les Edge Functions d'OCR arriveront plus tard).
  */
+/**
+ * Texte brut du ticket de démonstration : il est envoyé au serveur IA pour
+ * être structuré (tant que la lecture photo/OCR n'est pas branchée).
+ */
+export const TICKET_DEMO_TEXTE = `SUPERMARCHE LA COLIBRE
+ESCALOPES DE DINDE 500G     6,90
+LAIT DEMI ECREM 1L x2       3,20
+CREME FRAICHE EPAISSE 15CL  2,10
+HUILE OLIVE VIERGE EXTRA 1L 9,50
+CAFE GRAINS 250G            5,40
+PAPIER CUISSON AIR FRYER    2,80
+TOTAL                       30,00
+TVA 5%                       1,50
+CB                          30,00`;
+
 export const TICKET_DEMO: LigneTicket[] = [
   {
     id: "t1",

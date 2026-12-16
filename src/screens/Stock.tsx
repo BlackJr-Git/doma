@@ -25,6 +25,7 @@ interface Props {
   onCycler: (item: StockActif) => void;
   onPhotoTicket: () => void;
   onAjouter: (nom: string, zone: Zone) => Promise<void>;
+  onDicter: (texte: string) => Promise<string>;
 }
 
 const ZONES: { cle: Zone; label: string; sousTitre: string }[] = [
@@ -39,12 +40,15 @@ const NIVEAUX: Record<Niveau, { label: string; couleur: string; fond: string }> 
   epuise: { label: "Plus rien", couleur: C.onSurfaceVariant, fond: C.surfaceContainer },
 };
 
-export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAjouter }: Props) {
+export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAjouter, onDicter }: Props) {
   const [zone, setZone] = useState<Zone>(zoneInitiale ?? "frigo");
   const [info, setInfo] = useState<string | null>(null);
   const [ajoutOuvert, setAjoutOuvert] = useState(false);
   const [nomAjout, setNomAjout] = useState("");
   const [zoneAjout, setZoneAjout] = useState<Zone>("frigo");
+  const [dicteeOuverte, setDicteeOuverte] = useState(false);
+  const [phrase, setPhrase] = useState("");
+  const [dicteeEnCours, setDicteeEnCours] = useState(false);
 
   useEffect(() => {
     if (zoneInitiale) setZone(zoneInitiale);
@@ -53,6 +57,20 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
   const compter = (z: Zone) => stock.filter((s) => s.zone === z).length;
   const items = stock.filter((s) => s.zone === zone);
   const zoneCourante = ZONES.find((z) => z.cle === zone)!;
+
+  const soumettreDictee = async () => {
+    const texte = phrase.trim();
+    if (!texte || dicteeEnCours) return;
+    setDicteeEnCours(true);
+    try {
+      const reponse = await onDicter(texte);
+      setInfo(reponse);
+      setPhrase("");
+      setDicteeOuverte(false);
+    } finally {
+      setDicteeEnCours(false);
+    }
+  };
 
   const soumettreAjout = async () => {
     const nom = nomAjout.trim();
@@ -80,7 +98,11 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
           <ChipAction
             label="Dicter"
             icone={Mic01Icon}
-            onPress={() => setInfo("La dictée vocale n'est pas encore branchée.")}
+            onPress={() => {
+              setDicteeOuverte((v) => !v);
+              setAjoutOuvert(false);
+              setInfo(null);
+            }}
           />
           <ChipAction
             label="Ajouter"
@@ -124,6 +146,36 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
                 <Text style={[T.labelLg, { color: C.onPrimary }]}>Mettre au stock</Text>
               </Pressable>
               <Pressable style={st.boutonSecondaire} onPress={() => setAjoutOuvert(false)}>
+                <Text style={T.labelLg}>Annuler</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {dicteeOuverte ? (
+          <View style={st.formulaire}>
+            <Text style={T.titleSm}>Dicter une action</Text>
+            <Text style={T.labelMd}>
+              Sur mobile, la dictée vocale remplira ce champ. Ici, tapez ce que vous diriez.
+            </Text>
+            <TextInput
+              value={phrase}
+              onChangeText={setPhrase}
+              placeholder="« J'ai acheté des tomates, des oignons et du poisson »"
+              placeholderTextColor={C.onSurfaceVariant}
+              style={st.champ}
+              autoFocus
+            />
+            <View style={{ flexDirection: "row", gap: S.sm }}>
+              <Pressable
+                style={[st.boutonPrincipal, { flex: 1 }, dicteeEnCours && { opacity: 0.6 }]}
+                onPress={() => void soumettreDictee()}
+              >
+                <Text style={[T.labelLg, { color: C.onPrimary }]}>
+                  {dicteeEnCours ? "Interprétation…" : "Interpréter"}
+                </Text>
+              </Pressable>
+              <Pressable style={st.boutonSecondaire} onPress={() => setDicteeOuverte(false)}>
                 <Text style={T.labelLg}>Annuler</Text>
               </Pressable>
             </View>

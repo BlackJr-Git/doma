@@ -166,6 +166,16 @@ export async function decocherArticle(db: Db, itemId: string): Promise<void> {
   );
 }
 
+/** Retire un article de la liste ouverte (suppression douce). */
+export async function retirerArticle(db: Db, itemId: string): Promise<void> {
+  const maintenant = iso(new Date());
+  await db.runAsync("UPDATE liste_courses SET deleted_at = ?, updated_at = ? WHERE id = ?", [
+    maintenant,
+    maintenant,
+    itemId,
+  ]);
+}
+
 /** Niveau perçu d'un produit : ok si au moins un lot ok, sinon bas, sinon epuise. */
 export async function niveauEffectif(db: Db, produitId: string): Promise<Niveau> {
   const row = await db.getFirstAsync<{ n_ok: number; n_bas: number }>(
