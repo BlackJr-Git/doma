@@ -23,7 +23,15 @@
     },
     "plugins": [
       "expo-sqlite",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Doma utilise le microphone pour dicter vos actions et vos courses.",
+          "speechRecognizerPermission": "Doma utilise la reconnaissance vocale pour comprendre ce que vous dictez.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox", "com.google.android.tts"]
+        }
+      ]
     ]
   }
 }

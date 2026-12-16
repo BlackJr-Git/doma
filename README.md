@@ -9,6 +9,7 @@ Projet initialisé depuis le *Brief produit et technique Doma (v1, décembre 202
 - Base locale SQLite via `expo-sqlite` (web : wa-sqlite)
 - UUID générés côté appli (`expo-crypto`)
 - Moteur IA : petit serveur Node local (`server/`), compatible DeepSeek (API OpenAI-compatible), pensé pour être porté plus tard en Edge Functions Supabase
+- Dictée vocale : `expo-speech-recognition` (Web Speech API sur le web, reconnaissance native iOS/Android dans un development build)
 - Tests : Vitest + `node:sqlite` (vraie base SQLite en mémoire)
 
 ## Lancer
@@ -31,6 +32,8 @@ npm run typecheck:server
 
 Variables : `EXPO_PUBLIC_AI_URL` (défaut `http://localhost:8787`) côté app ; sur un téléphone physique, mettre l'IP LAN du Mac. La clé du modèle reste dans `server/.env`, jamais dans l'app.
 
+Dictée vocale : elle fonctionne dans le navigateur (Chrome/Edge/Safari) et sur un development build natif (`npx expo run:ios` / `npx expo run:android`, ou un build EAS). Dans Expo Go, le module natif n'existe pas : le micro est désactivé proprement et la saisie texte reste disponible.
+
 ## Structure
 
 ```
@@ -44,6 +47,7 @@ src/
     rules/peremption.ts  # règle « péremption estimée » (pure)
     seed.ts, client.ts
   features/ai/client.ts  # client HTTP du moteur IA (ticket, dictée, assistant)
+  features/voice/useDictee.ts  # dictée vocale (expo-speech-recognition, chargé paresseusement)
   screens/               # Accueil, Stock, Courses, Assistant, ValidationTicket
   ui/                    # thème (tokens maquettes), composants, format
   data/ticketDemo.ts     # ticket texte de démonstration (en attendant l'OCR photo)
@@ -71,7 +75,6 @@ tests/                   # vitest
 ## Reste à faire
 
 - [ ] Lecture photo/OCR réelle du ticket (le serveur reçoit pour l'instant le texte du ticket)
-- [ ] Dictée vocale native (speech-to-text du téléphone) — le champ texte est déjà branché
 - [ ] Auth + Supabase (migration des 3 routes du serveur en Edge Functions)
 - [ ] Notifications locales (péremption, rappel courses, plage d'absence)
 - [ ] Écran gaspillage + `journal_ia`

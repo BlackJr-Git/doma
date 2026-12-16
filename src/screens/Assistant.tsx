@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { HugeiconsIcon } from "@hugeicons/react-native";
@@ -6,6 +6,7 @@ import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
 import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
+import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 
 import { Chip } from "../ui/composants";
@@ -16,6 +17,7 @@ import {
   type ContexteIA,
   type MessageIA,
 } from "../features/ai/client";
+import { useDictee } from "../features/voice/useDictee";
 
 interface Message {
   id: string;
@@ -75,13 +77,30 @@ export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions }: 
   const [saisie, setSaisie] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [enAttente, setEnAttente] = useState<ActionEnAttente[]>([]);
+  const dictee = useDictee("fr-FR");
 
   const ajouter = (m: Message) => setMessages((prev) => [...prev, m]);
+
+  // Le transcript (intermédiaire puis final) alimente le champ de saisie.
+  useEffect(() => {
+    if (dictee.texte) setSaisie(dictee.texte);
+  }, [dictee.texte]);
+
+  const basculerDictee = () => {
+    if (dictee.enEcoute) {
+      dictee.arreter();
+    } else {
+      dictee.reinitialiser();
+      void dictee.demarrer();
+    }
+  };
 
   const envoyer = async () => {
     const texte = saisie.trim();
     if (!texte || envoi) return;
+    if (dictee.enEcoute) dictee.arreter();
     setSaisie("");
+    dictee.reinitialiser();
     setEnvoi(true);
     const base = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -97,7 +116,7 @@ export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions }: 
         id: `d-${base}`,
         role: "doma",
         meta: "Doma · hors ligne",
-        texte: "Le moteur IA local n'est pas joignable. Lancez `npm run ai` puis réessayez.",
+        texte: "Le moteur IA local n'est pas joignable. Lancez « npm run ai » puis réessayez.",
       });
       setEnvoi(false);
       return;
@@ -229,20 +248,34 @@ export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions }: 
         </View>
       </ScrollView>
 
-      {/* Composeur texte + dictée */}
+      {/* Composeur texte + dictée vocale */}
       <View style={st.barreComposeur}>
+        {dictee.erreur ? <Text style={st.erreurDictee}>{dictee.erreur}</Text> : null}
+        {dictee.enEcoute ? <Text style={st.ecouteDictee}>● Écoute en cours — parlez maintenant…</Text> : null}
         <View style={st.pilule}>
           <TextInput
             value={saisie}
-            onChangeText={setSaisie}
+            onChangeText={(valeur) => {
+              setSaisie(valeur);
+              dictee.definirTexte(valeur);
+            }}
             onSubmitEditing={() => void envoyer()}
-            placeholder="Dire ou écrire une action…"
+            placeholder={dictee.enEcoute ? "Écoute…" : "Dire ou écrire une action…"}
             placeholderTextColor={C.onSurfaceVariant}
             style={st.champ}
             returnKeyType="send"
           />
-          <Pressable style={st.iconeClair} accessibilityLabel="Dictée vocale" onPress={() => setSaisie("")}>
-            <HugeiconsIcon icon={Mic01Icon} size={18} color={C.primary} strokeWidth={1.8} />
+          <Pressable
+            style={[st.iconeClair, dictee.enEcoute && st.iconeStop]}
+            accessibilityLabel={dictee.enEcoute ? "Arrêter la dictée" : "Dictée vocale"}
+            onPress={basculerDictee}
+          >
+            <HugeiconsIcon
+              icon={dictee.enEcoute ? StopIcon : Mic01Icon}
+              size={18}
+              color={dictee.enEcoute ? C.onPrimary : C.primary}
+              strokeWidth={1.8}
+            />
           </Pressable>
           <Pressable style={st.iconePrimaire} accessibilityLabel="Envoyer le message" onPress={() => void envoyer()}>
             <HugeiconsIcon icon={ArrowUp02Icon} size={18} color={C.onPrimary} strokeWidth={1.8} />
@@ -327,6 +360,9 @@ const st = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: C.surfaceLow,
   },
+  iconeStop: { backgroundColor: C.error },
+  erreurDictee: { ...T.labelMd, color: C.error, marginBottom: S.xs, paddingHorizontal: S.xs },
+  ecouteDictee: { ...T.labelMd, color: C.primary, marginBottom: S.xs, paddingHorizontal: S.xs },
   iconePrimaire: {
     width: 36,
     height: 36,

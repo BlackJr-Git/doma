@@ -12,9 +12,11 @@ import { HugeiconsIcon } from "@hugeicons/react-native";
 import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import ReceiptTextIcon from "@hugeicons/core-free-icons/ReceiptTextIcon";
+import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import TipsIcon from "@hugeicons/core-free-icons/TipsIcon";
 
 import type { Niveau, StockActif, Zone } from "../db/types";
+import { useDictee } from "../features/voice/useDictee";
 import { Chip, ChipAction } from "../ui/composants";
 import { C, F, R, S, T } from "../ui/theme";
 import { echeanceConsommation, joursAvant, libelleQuantite, libelleZone } from "../ui/format";
@@ -49,6 +51,27 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
   const [dicteeOuverte, setDicteeOuverte] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [dicteeEnCours, setDicteeEnCours] = useState(false);
+  const dictee = useDictee("fr-FR");
+
+  useEffect(() => {
+    if (dictee.texte) setPhrase(dictee.texte);
+  }, [dictee.texte]);
+
+  const basculerDictee = () => {
+    if (dictee.enEcoute) {
+      dictee.arreter();
+    } else {
+      dictee.reinitialiser();
+      void dictee.demarrer();
+    }
+  };
+
+  const fermerDictee = () => {
+    if (dictee.enEcoute) dictee.arreter();
+    dictee.reinitialiser();
+    setPhrase("");
+    setDicteeOuverte(false);
+  };
 
   useEffect(() => {
     if (zoneInitiale) setZone(zoneInitiale);
@@ -61,10 +84,12 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
   const soumettreDictee = async () => {
     const texte = phrase.trim();
     if (!texte || dicteeEnCours) return;
+    if (dictee.enEcoute) dictee.arreter();
     setDicteeEnCours(true);
     try {
       const reponse = await onDicter(texte);
       setInfo(reponse);
+      dictee.reinitialiser();
       setPhrase("");
       setDicteeOuverte(false);
     } finally {
@@ -156,16 +181,39 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
           <View style={st.formulaire}>
             <Text style={T.titleSm}>Dicter une action</Text>
             <Text style={T.labelMd}>
-              Sur mobile, la dictée vocale remplira ce champ. Ici, tapez ce que vous diriez.
+              {dictee.disponible === false
+                ? "Reconnaissance vocale indisponible sur cet appareil — tapez la phrase."
+                : "Appuyez sur le micro et parlez, ou tapez la phrase."}
             </Text>
-            <TextInput
-              value={phrase}
-              onChangeText={setPhrase}
-              placeholder="« J'ai acheté des tomates, des oignons et du poisson »"
-              placeholderTextColor={C.onSurfaceVariant}
-              style={st.champ}
-              autoFocus
-            />
+            {dictee.erreur ? <Text style={[T.labelMd, { color: C.error }]}>{dictee.erreur}</Text> : null}
+            {dictee.enEcoute ? (
+              <Text style={[T.labelMd, { color: C.primary }]}>● Écoute en cours — parlez maintenant…</Text>
+            ) : null}
+            <View style={st.ligneDictee}>
+              <TextInput
+                value={phrase}
+                onChangeText={(valeur) => {
+                  setPhrase(valeur);
+                  dictee.definirTexte(valeur);
+                }}
+                placeholder={dictee.enEcoute ? "Écoute…" : "« J'ai acheté des tomates, des oignons et du poisson »"}
+                placeholderTextColor={C.onSurfaceVariant}
+                style={[st.champ, { flex: 1 }]}
+                autoFocus={dictee.disponible === false}
+              />
+              <Pressable
+                style={[st.micro, dictee.enEcoute && st.microActif]}
+                accessibilityLabel={dictee.enEcoute ? "Arrêter la dictée" : "Dictée vocale"}
+                onPress={basculerDictee}
+              >
+                <HugeiconsIcon
+                  icon={dictee.enEcoute ? StopIcon : Mic01Icon}
+                  size={20}
+                  color={dictee.enEcoute ? C.onPrimary : C.primary}
+                  strokeWidth={1.8}
+                />
+              </Pressable>
+            </View>
             <View style={{ flexDirection: "row", gap: S.sm }}>
               <Pressable
                 style={[st.boutonPrincipal, { flex: 1 }, dicteeEnCours && { opacity: 0.6 }]}
@@ -175,7 +223,7 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
                   {dicteeEnCours ? "Interprétation…" : "Interpréter"}
                 </Text>
               </Pressable>
-              <Pressable style={st.boutonSecondaire} onPress={() => setDicteeOuverte(false)}>
+              <Pressable style={st.boutonSecondaire} onPress={fermerDictee}>
                 <Text style={T.labelLg}>Annuler</Text>
               </Pressable>
             </View>
@@ -296,6 +344,18 @@ const st = StyleSheet.create({
     color: C.onSurface,
     backgroundColor: C.surface,
   },
+  ligneDictee: { flexDirection: "row", alignItems: "center", gap: S.sm },
+  micro: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: C.surfaceLow,
+    borderWidth: 1,
+    borderColor: C.outlineVariant,
+  },
+  microActif: { backgroundColor: C.error, borderColor: C.error },
   boutonPrincipal: {
     alignItems: "center",
     justifyContent: "center",
