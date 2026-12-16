@@ -12,6 +12,7 @@
       "infoPlist": {
         "NSSpeechRecognitionUsageDescription": "Allow $(PRODUCT_NAME) to use speech recognition.",
         "NSMicrophoneUsageDescription": "Doma utilise le microphone pour dicter vos actions et vos courses.",
+        "NSPhotoLibraryUsageDescription": "Doma accède à vos photos uniquement pour joindre une image à un produit ou à un ticket de courses.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
