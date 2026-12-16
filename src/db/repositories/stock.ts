@@ -193,3 +193,64 @@ export async function listerBientotPerimes(db: Db, foyerId: string): Promise<Sto
     [foyerId],
   );
 }
+
+export interface FusionLotInput {
+  quantite?: number | null;
+  unite?: string | null;
+  source?: SourceStock;
+}
+
+/**
+ * Fusion d'un nouvel achat dans un lot existant (doublon ticket / article déjà
+ * coché, brief §9) : additionne la quantité et trace une entrée.
+ */
+export async function fusionnerLot(
+  db: Db,
+  stockItemId: string,
+  ajout: FusionLotInput,
+  maintenant: Date = new Date(),
+): Promise<void> {
+  const item = await getStockItem(db, stockItemId);
+  if (!item) throw new Error(`Lot introuvable : ${stockItemId}`);
+
+  const quantite = item.quantite == null ? (ajout.quantite ?? null) : ajout.quantite == null ? item.quantite : item.quantite + ajout.quantite;
+  const unite = item.unite ?? ajout.unite ?? null;
+  const source = ajout.source ?? "ticket";
+
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("UPDATE stock_items SET quantite = ?, unite = ?, updated_at = ? WHERE id = ?", [
+      quantite,
+      unite,
+      iso(maintenant),
+      stockItemId,
+    ]);
+    await ajouterMouvement(db, {
+      foyerId: item.foyer_id,
+      stockItemId,
+      produitId: item.produit_id,
+      type: "entree",
+      zoneVers: item.zone,
+      source,
+    });
+  });
+}
+
+export interface Jete {
+  produit_id: string;
+  nom: string;
+  date: string;
+  zone: string | null;
+}
+
+/** Produits jetés sur les `jours` derniers jours (écran gaspillage, brief §9). */
+export async function listerGaspillage(db: Db, foyerId: string, jours = 30, maintenant: Date = new Date()): Promise<Jete[]> {
+  const depuis = iso(new Date(maintenant.getTime() - jours * 24 * 3600 * 1000));
+  return db.getAllAsync<Jete>(
+    `SELECT m.produit_id, p.nom, m.date, m.zone_depuis AS zone
+     FROM mouvements_stock m
+     JOIN produits p ON p.id = m.produit_id
+     WHERE m.foyer_id = ? AND m.type = 'jete' AND m.date >= ?
+     ORDER BY m.date DESC`,
+    [foyerId, depuis],
+  );
+}

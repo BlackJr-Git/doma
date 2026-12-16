@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   SafeAreaView,
@@ -16,19 +16,27 @@ import { IBMPlexMono_500Medium } from "@expo-google-fonts/ibm-plex-mono";
 import { getDatabase } from "./src/db/client";
 import {
   ajouterArticle,
+  ajouterListeFond,
   autoCompleterListe,
+  changerDeclencheurFond,
   cocherArticle,
+  decocherArticle,
+  listerCochesRecents,
   listerListeFond,
   listerListeOuverte,
+  retirerListeFond,
   type ListerListeFond,
 } from "./src/db/repositories/courses";
+import { enregistrerCorrectionsIA, journaliserReponseIA } from "./src/db/repositories/journal";
 import { listProduits, upsertProduit } from "./src/db/repositories/produits";
 import {
   changerNiveau,
   entrerLot,
   listerBientotPerimes,
+  listerGaspillage,
   listerStockActif,
   transferer,
+  type Jete,
 } from "./src/db/repositories/stock";
 import type { ListeCourse, Niveau, StockActif, Zone } from "./src/db/types";
 import { appliquerActionsIA } from "./src/features/ai/actions";
@@ -40,20 +48,26 @@ import {
   type ActionIA,
   type ContexteIA,
 } from "./src/features/ai/client";
-import { validerTicket as validerLignesTicket, type LigneTicket } from "./src/features/ticket/ticket";
+import {
+  trouverFusionTicket,
+  validerTicket as validerLignesTicket,
+  type LigneTicket,
+} from "./src/features/ticket/ticket";
 import { AccueilScreen } from "./src/screens/Accueil";
 import { AssistantScreen } from "./src/screens/Assistant";
 import { CoursesScreen } from "./src/screens/Courses";
+import { GaspillageScreen } from "./src/screens/Gaspillage";
 import { StockScreen } from "./src/screens/Stock";
 import { TicketTexteScreen } from "./src/screens/TicketTexte";
 import { ValidationTicketScreen } from "./src/screens/ValidationTicket";
 import { Banniere, Entete, NavBas, type Onglet } from "./src/ui/composants";
 import { C, F } from "./src/ui/theme";
-import { heureCourte } from "./src/ui/format";
+import { heureCourte, libelleZone } from "./src/ui/format";
 
 type Route =
   | { nom: "accueil" | "stock" | "courses" | "assistant"; zone?: Zone }
-  | { nom: "ticket"; etape: "saisie" | "validation" };
+  | { nom: "ticket"; etape: "saisie" | "validation" }
+  | { nom: "gaspillage" };
 
 const NIVEAU_SUIVANT: Record<Niveau, Niveau> = { ok: "bas", bas: "epuise", epuise: "ok" };
 
@@ -73,12 +87,15 @@ export default function App() {
   const [stock, setStock] = useState<StockActif[]>([]);
   const [bientot, setBientot] = useState<StockActif[]>([]);
   const [liste, setListe] = useState<ListeCourse[]>([]);
+  const [coches, setCoches] = useState<ListeCourse[]>([]);
   const [fond, setFond] = useState<ListerListeFond[]>([]);
+  const [gaspillage, setGaspillage] = useState<Jete[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [iaPrete, setIaPrete] = useState(false);
   const [nomsProduits, setNomsProduits] = useState<string[]>([]);
   const [lignesTicket, setLignesTicket] = useState<LigneTicket[]>([]);
   const [ticketMagasin, setTicketMagasin] = useState<"supermarche" | "marche">("supermarche");
+  const journalTicketId = useRef<string | null>(null);
 
   useEffect(() => {
     let actif = true;
@@ -96,18 +113,22 @@ export default function App() {
 
   const rafraichir = useCallback(async () => {
     const { db, foyerId } = await getDatabase();
-    const [s, b, l, f, p] = await Promise.all([
+    const [s, b, l, c, f, p, g] = await Promise.all([
       listerStockActif(db, foyerId),
       listerBientotPerimes(db, foyerId),
       listerListeOuverte(db, foyerId),
+      listerCochesRecents(db, foyerId),
       listerListeFond(db, foyerId),
       listProduits(db, foyerId),
+      listerGaspillage(db, foyerId),
     ]);
     setStock(s);
     setBientot(b);
     setListe(l);
+    setCoches(c);
     setFond(f);
     setNomsProduits(p.map((produit) => produit.nom));
+    setGaspillage(g);
   }, []);
 
   useEffect(() => {
@@ -164,21 +185,81 @@ export default function App() {
     });
   };
 
-  const cocher = async (item: ListeCourse) => {
+  const cocher = async (item: ListeCourse, zoneLibre?: Zone) => {
     await appliquer(async () => {
       const { db } = await getDatabase();
-      await cocherArticle(db, item.id);
+      await cocherArticle(db, item.id, new Date(), zoneLibre ? { zoneLibre } : {});
       setMessage(
-        item.produit_id
-          ? `${item.libelle} ajouté au stock.`
+        item.produit_id || zoneLibre
+          ? `${item.libelle} ajouté au stock${zoneLibre && !item.produit_id ? ` (${libelleZone(zoneLibre).toLowerCase()})` : ""}.`
           : `${item.libelle} coché (aucun produit associé, pas d'entrée en stock).`,
       );
+    });
+  };
+
+  const decocher = async (item: ListeCourse) => {
+    await appliquer(async () => {
+      const { db } = await getDatabase();
+      const resultat = await decocherArticle(db, item.id);
+      setMessage(
+        resultat === "lot_annule"
+          ? `${item.libelle} remis sur la liste (lot annulé).`
+          : resultat === "lot_conserve"
+            ? `${item.libelle} remis sur la liste (le lot déjà modifié est conservé).`
+            : `${item.libelle} remis sur la liste.`,
+      );
+    });
+  };
+
+  const ajouterArticleListe = async (libelle: string, magasin: "supermarche" | "marche") => {
+    await appliquer(async () => {
+      const { db, foyerId } = await getDatabase();
+      await ajouterArticle(db, { foyerId, libelleLibre: libelle, magasin, raison: "manuel" });
+      setMessage(`${libelle} ajouté à la liste de courses.`);
+    });
+  };
+
+  const ajouterFond = async (nom: string, declencheur: "bas" | "epuise") => {
+    await appliquer(async () => {
+      const { db, foyerId } = await getDatabase();
+      const produitId = await upsertProduit(db, foyerId, { nom });
+      await ajouterListeFond(db, foyerId, produitId, declencheur);
+      setMessage(`${nom} ajouté à la liste de fond.`);
+    });
+  };
+
+  const retirerFond = async (fondId: string) => {
+    await appliquer(async () => {
+      const { db } = await getDatabase();
+      await retirerListeFond(db, fondId);
+      setMessage("Produit retiré de la liste de fond.");
+    });
+  };
+
+  const basculerFond = async (f: ListerListeFond) => {
+    await appliquer(async () => {
+      const { db } = await getDatabase();
+      await changerDeclencheurFond(db, f.id, f.declencheur === "bas" ? "epuise" : "bas");
     });
   };
 
   const validerTicket = async (lignes: LigneTicket[]) => {
     await appliquer(async () => {
       const { db, foyerId } = await getDatabase();
+      // Corrections de l'utilisateur par rapport à la proposition du modèle (journal_ia).
+      const journalId = journalTicketId.current;
+      if (journalId) {
+        const parId = new Map(lignesTicket.map((l) => [l.id, l]));
+        const supprimees = lignesTicket.filter((l) => !lignes.some((v) => v.id === l.id)).map((l) => l.nom);
+        const zonesChangees = lignes
+          .filter((l) => parId.get(l.id) && parId.get(l.id)!.zoneSuggeree !== l.zoneSuggeree)
+          .map((l) => ({ nom: l.nom, de: parId.get(l.id)!.zoneSuggeree, vers: l.zoneSuggeree }));
+        const fusions = lignes.filter((l) => l.fusion).map((l) => l.nom);
+        if (supprimees.length > 0 || zonesChangees.length > 0 || fusions.length > 0) {
+          await enregistrerCorrectionsIA(db, journalId, { supprimees, zonesChangees, fusions });
+        }
+        journalTicketId.current = null;
+      }
       const nb = await validerLignesTicket(db, foyerId, lignes);
       setMessage(`${nb} article${nb > 1 ? "s" : ""} rangé${nb > 1 ? "s" : ""} dans le stock.`);
     });
@@ -214,6 +295,8 @@ export default function App() {
     if (!iaPrete) return "Le moteur IA local n'est pas joignable (npm run ai).";
     try {
       const reponse = await interpreterDictee(texteDit, contexteIA.produits_connus, contexteIA);
+      const { db, foyerId } = await getDatabase();
+      await journaliserReponseIA(db, foyerId, "dictee", texteDit, reponse);
       const directes = reponse.actions.filter((a) => !a.confirmation_requise);
       const faits = await appliquerActions(directes, "dictee");
       const bloques = reponse.actions.length - directes.length;
@@ -238,8 +321,15 @@ export default function App() {
     try {
       const reponse = await analyserTicket(texteTicket, nomsProduits);
       if (reponse.articles.length === 0) return "Aucun article reconnu dans ce texte.";
-      setLignesTicket(
-        reponse.articles.map((a, i) => ({
+      const { db, foyerId } = await getDatabase();
+      journalTicketId.current = await journaliserReponseIA(db, foyerId, "ticket", texteTicket, reponse);
+
+      // Doublons avec le ticket (brief §9) : un article déjà coché ces dernières heures propose la fusion.
+      const lignes: LigneTicket[] = [];
+      for (let i = 0; i < reponse.articles.length; i++) {
+        const a = reponse.articles[i];
+        const fusion = await trouverFusionTicket(db, foyerId, a.nom);
+        lignes.push({
           id: `ia-${Date.now()}-${i}`,
           nom: a.nom,
           quantite: a.quantite ?? null,
@@ -247,14 +337,22 @@ export default function App() {
           note: a.note ?? a.conseil ?? null,
           portions: a.portions_suggerees ?? null,
           zoneSuggeree: a.zone_conseillee,
-        })),
-      );
+          fusion,
+        });
+      }
+      setLignesTicket(lignes);
       setTicketMagasin(reponse.magasin === "marche" ? "marche" : "supermarche");
       setRoute({ nom: "ticket", etape: "validation" });
       return null;
     } catch (e) {
       return `Analyse impossible : ${e instanceof Error ? e.message : String(e)}`;
     }
+  };
+
+  /** Journalise chaque réponse de l'assistant (journal_ia). */
+  const journaliserAssistant = async (entree: string, reponse: unknown) => {
+    const { db, foyerId } = await getDatabase();
+    await journaliserReponseIA(db, foyerId, "assistant", entree, reponse);
   };
 
   if ((!policesPretes && !erreurPolice) || chargement) {
@@ -281,7 +379,7 @@ export default function App() {
     );
   }
 
-  const onglet: Onglet = route.nom === "ticket" ? "stock" : route.nom;
+  const onglet: Onglet = route.nom === "ticket" || route.nom === "gaspillage" ? "stock" : route.nom;
 
   return (
     <SafeAreaView style={st.ecran}>
@@ -302,6 +400,8 @@ export default function App() {
               onValider={validerTicket}
             />
           )
+        ) : route.nom === "gaspillage" ? (
+          <GaspillageScreen jetes={gaspillage} onRetour={() => setRoute({ nom: "accueil" })} />
         ) : (
           <>
             <Entete statut={`${heureCourte()} · Maison`} />
@@ -321,6 +421,8 @@ export default function App() {
                 onOuvrirCourses={() => setRoute({ nom: "courses" })}
                 onOuvrirStock={(zone) => setRoute({ nom: "stock", zone })}
                 onScan={() => void ouvrirTicket()}
+                gaspillage={gaspillage.length}
+                onOuvrirGaspillage={() => setRoute({ nom: "gaspillage" })}
               />
             )}
 
@@ -336,11 +438,27 @@ export default function App() {
             )}
 
             {route.nom === "courses" && (
-              <CoursesScreen liste={liste} fond={fond} stock={stock} onCocher={cocher} />
+              <CoursesScreen
+                liste={liste}
+                coches={coches}
+                fond={fond}
+                stock={stock}
+                onCocher={cocher}
+                onDecocher={decocher}
+                onAjouter={ajouterArticleListe}
+                onAjouterFond={ajouterFond}
+                onRetirerFond={retirerFond}
+                onBasculerDeclencheur={basculerFond}
+              />
             )}
 
             {route.nom === "assistant" && (
-              <AssistantScreen contexte={contexteIA} iaDisponible={iaPrete} onAppliquerActions={appliquerActions} />
+              <AssistantScreen
+                contexte={contexteIA}
+                iaDisponible={iaPrete}
+                onAppliquerActions={appliquerActions}
+                onReponseIA={journaliserAssistant}
+              />
             )}
 
             <NavBas onglet={onglet} onChange={(o) => setRoute({ nom: o })} />

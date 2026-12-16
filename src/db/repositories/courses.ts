@@ -1,7 +1,8 @@
 import type { Db } from "../driver";
-import type { ListeCourse, Niveau, Produit, RaisonListe } from "../types";
+import type { ListeCourse, Niveau, Produit, RaisonListe, Zone } from "../types";
 import { newId } from "../../lib/uuid";
 import { iso } from "../rules/peremption";
+import { upsertProduit } from "./produits";
 import { entrerLot, getStockItem } from "./stock";
 
 export interface ArticleInput {
@@ -91,26 +92,54 @@ export async function ajouterArticle(db: Db, input: ArticleInput): Promise<strin
   return id;
 }
 
+/** Durées de vie par défaut quand un article libre coché crée son produit. */
+const DUREES_LIBRE: Record<Zone, { dureeFrigoJ?: number; dureeCongelateurJ?: number; dureePlacardJ?: number }> = {
+  frigo: { dureeFrigoJ: 5 },
+  congelateur: { dureeCongelateurJ: 180 },
+  placard: { dureePlacardJ: 365 },
+};
+
 /**
  * Cochage au magasin (brief §9) : crée un lot dans le stock (zone conseillée
  * du produit, source « liste ») et marque ajoute_au_stock.
+ * Pour un article libre (sans produit), `options.zoneLibre` choisit la zone
+ * de rangement : le produit est créé au catalogue et rattaché à l'article.
  */
-export async function cocherArticle(db: Db, itemId: string, maintenant: Date = new Date()): Promise<void> {
+export async function cocherArticle(
+  db: Db,
+  itemId: string,
+  maintenant: Date = new Date(),
+  options: { zoneLibre?: Zone } = {},
+): Promise<void> {
   const item = await db.getFirstAsync<ListeCourse>("SELECT * FROM liste_courses WHERE id = ?", [itemId]);
   if (!item || item.coche === 1) return;
 
   const maintenantIso = iso(maintenant);
   let lotId: string | null = null;
+  let produitId = item.produit_id;
 
-  if (item.produit_id) {
-    const produit = await db.getFirstAsync<Produit>("SELECT * FROM produits WHERE id = ?", [item.produit_id]);
+  if (!produitId && item.libelle_libre && options.zoneLibre) {
+    produitId = await upsertProduit(db, item.foyer_id, {
+      nom: item.libelle_libre,
+      zoneConseillee: options.zoneLibre,
+      ...DUREES_LIBRE[options.zoneLibre],
+    });
+    await db.runAsync("UPDATE liste_courses SET produit_id = ?, updated_at = ? WHERE id = ?", [
+      produitId,
+      maintenantIso,
+      itemId,
+    ]);
+  }
+
+  if (produitId) {
+    const produit = await db.getFirstAsync<Produit>("SELECT * FROM produits WHERE id = ?", [produitId]);
     if (produit) {
       lotId = await entrerLot(
         db,
         {
           foyerId: item.foyer_id,
           produitId: produit.id,
-          zone: produit.zone_conseillee,
+          zone: options.zoneLibre ?? produit.zone_conseillee,
           quantite: item.quantite,
           unite: item.unite ?? produit.unite_defaut,
           source: "liste",
@@ -134,13 +163,15 @@ export async function cocherArticle(db: Db, itemId: string, maintenant: Date = n
   }
 }
 
+export type ResultatDecochage = "lot_annule" | "lot_conserve" | "aucun";
+
 /**
  * Décochage : annule le lot créé au cochage s'il n'a pas été modifié depuis
- * (même updated_at que created_at).
+ * (même updated_at que created_at). Retourne ce qui a été fait au lot.
  */
-export async function decocherArticle(db: Db, itemId: string): Promise<void> {
+export async function decocherArticle(db: Db, itemId: string): Promise<ResultatDecochage> {
   const item = await db.getFirstAsync<ListeCourse>("SELECT * FROM liste_courses WHERE id = ?", [itemId]);
-  if (!item || item.coche === 0) return;
+  if (!item || item.coche === 0) return "aucun";
 
   const cle = `liste_lot:${itemId}`;
   const param = await db.getFirstAsync<{ valeur: string }>(
@@ -148,6 +179,7 @@ export async function decocherArticle(db: Db, itemId: string): Promise<void> {
     [item.foyer_id, cle],
   );
 
+  let resultat: ResultatDecochage = "aucun";
   if (param) {
     const lot = await getStockItem(db, param.valeur);
     if (lot && lot.statut === "actif" && lot.updated_at === lot.created_at) {
@@ -156,6 +188,9 @@ export async function decocherArticle(db: Db, itemId: string): Promise<void> {
         iso(new Date()),
         lot.id,
       ]);
+      resultat = "lot_annule";
+    } else {
+      resultat = "lot_conserve";
     }
     await db.runAsync("DELETE FROM parametres WHERE foyer_id = ? AND cle = ?", [item.foyer_id, cle]);
   }
@@ -163,6 +198,29 @@ export async function decocherArticle(db: Db, itemId: string): Promise<void> {
   await db.runAsync(
     "UPDATE liste_courses SET coche = 0, date_coche = NULL, ajoute_au_stock = 0, updated_at = ? WHERE id = ?",
     [iso(new Date()), itemId],
+  );
+  return resultat;
+}
+
+/** Articles cochés au magasin dans les dernières `heures` (pour annuler un cochage). */
+export async function listerCochesRecents(
+  db: Db,
+  foyerId: string,
+  heures = 12,
+  maintenant: Date = new Date(),
+): Promise<ListeCourse[]> {
+  const depuis = iso(new Date(maintenant.getTime() - heures * 3600 * 1000));
+  return db.getAllAsync<ListeCourse>(
+    `SELECT l.*, COALESCE(p.nom, l.libelle_libre) AS libelle, r.nom AS rayon,
+            COALESCE(r.ordre, 999) AS ordre_rayon, p.zone_conseillee AS zone_conseillee
+     FROM liste_courses l
+     LEFT JOIN produits p ON p.id = l.produit_id
+     LEFT JOIN rayons r ON r.id = p.rayon_id
+     WHERE l.foyer_id = ? AND l.coche = 1 AND l.deleted_at IS NULL
+       AND l.date_coche IS NOT NULL AND l.date_coche >= ?
+     ORDER BY l.date_coche DESC
+     LIMIT 10`,
+    [foyerId, depuis],
   );
 }
 
@@ -208,6 +266,24 @@ export async function ajouterListeFond(
     [id, foyerId, produitId, declencheur],
   );
   return id;
+}
+
+/** Retire un produit de la liste de fond (suppression douce). */
+export async function retirerListeFond(db: Db, fondId: string): Promise<void> {
+  const maintenant = iso(new Date());
+  await db.runAsync("UPDATE liste_fond SET actif = 0, deleted_at = ?, updated_at = ? WHERE id = ?", [
+    maintenant,
+    maintenant,
+    fondId,
+  ]);
+}
+
+export async function changerDeclencheurFond(db: Db, fondId: string, declencheur: "bas" | "epuise"): Promise<void> {
+  await db.runAsync("UPDATE liste_fond SET declencheur = ?, updated_at = ? WHERE id = ?", [
+    declencheur,
+    iso(new Date()),
+    fondId,
+  ]);
 }
 
 /**

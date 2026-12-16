@@ -35,6 +35,8 @@ interface Props {
   contexte: ContexteIA;
   iaDisponible: boolean;
   onAppliquerActions: (actions: ActionIA[]) => Promise<string[]>;
+  /** Journalise la réponse brute du modèle (journal_ia). */
+  onReponseIA?: (entree: string, reponse: unknown) => void | Promise<void>;
 }
 
 const SUGGESTIONS = ["Qu'est-ce que j'ai au congélateur ?", "J'ai fini le lait", "Ajoute du café à la liste"];
@@ -64,7 +66,7 @@ function decrireAction(action: ActionIA): { titre: string; texte: string } {
 }
 
 /** Écran Assistant — fil réel branché sur le moteur IA local (server/). */
-export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions }: Props) {
+export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions, onReponseIA }: Props) {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "w",
@@ -124,6 +126,7 @@ export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions }: 
 
     try {
       const reponse = await demanderAssistant(texte, historique, contexte);
+      void onReponseIA?.(texte, reponse);
       ajouter({ id: `d-${base}`, role: "doma", meta: "Doma", texte: reponse.reponse });
 
       const directes = reponse.actions.filter((a) => !a.confirmation_requise);

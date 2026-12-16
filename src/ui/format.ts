@@ -59,3 +59,11 @@ export function libelleQuantite(quantite: number | null, unite: string | null): 
   const u = quantite > 1 && unite.length > 2 && !unite.endsWith("s") ? `${unite}s` : unite;
   return `${q} ${u}`;
 }
+
+/** « 16/12 à 12h13 » à partir d'une date ISO. */
+export function dateHeure(dateIso: string): string {
+  const d = new Date(dateIso);
+  const jour = String(d.getDate()).padStart(2, "0");
+  const mois = String(d.getMonth() + 1).padStart(2, "0");
+  return `${jour}/${mois} à ${heureCourte(d)}`;
+}

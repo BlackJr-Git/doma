@@ -39,6 +39,9 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
   const [zones, setZones] = useState<Record<string, Zone>>(() =>
     Object.fromEntries(lignes.map((l) => [l.id, l.zoneSuggeree])),
   );
+  const [fusionner, setFusionner] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(lignes.filter((l) => l.fusion).map((l) => [l.id, true])),
+  );
   const [envoi, setEnvoi] = useState(false);
   const [valide, setValide] = useState(false);
 
@@ -62,7 +65,13 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
     if (envoi || valide || incluses.length === 0) return;
     setEnvoi(true);
     try {
-      await onValider(incluses.map((l) => ({ ...l, zoneSuggeree: zones[l.id] ?? l.zoneSuggeree })));
+      await onValider(
+        incluses.map((l) => ({
+          ...l,
+          zoneSuggeree: zones[l.id] ?? l.zoneSuggeree,
+          fusion: fusionner[l.id] === false ? null : (l.fusion ?? null),
+        })),
+      );
       setValide(true);
       setTimeout(onRetour, 1400);
     } finally {
@@ -146,6 +155,28 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
                         {suffixeQuantite(ligne)}
                       </Text>
                       {ligne.note ? <Text style={T.labelMd}>{ligne.note}</Text> : null}
+                      {ligne.fusion ? (
+                        <Pressable
+                          onPress={() =>
+                            setFusionner((prev) => ({ ...prev, [ligne.id]: prev[ligne.id] === false }))
+                          }
+                          accessibilityRole="switch"
+                          accessibilityState={{ checked: fusionner[ligne.id] !== false }}
+                          accessibilityLabel={`Fusionner avec l'achat déjà coché pour ${ligne.nom}`}
+                          style={[
+                            st.piluleFusion,
+                            fusionner[ligne.id] !== false
+                              ? { backgroundColor: C.surfaceLow, borderColor: C.primary }
+                              : { backgroundColor: "transparent", borderColor: C.outlineVariant },
+                          ]}
+                        >
+                          <Text style={[T.labelMd, { color: fusionner[ligne.id] !== false ? C.primary : C.onSurfaceVariant }]}>
+                            {fusionner[ligne.id] !== false
+                              ? `Déjà coché il y a ${Math.max(1, Math.round(ligne.fusion.heures))} h · fusionner`
+                              : `Déjà coché · créer un lot séparé`}
+                          </Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                   </Pressable>
                   <Pressable
@@ -231,6 +262,14 @@ const st = StyleSheet.create({
     backgroundColor: C.surfaceLow,
     borderWidth: 1,
     borderColor: C.outlineVariant,
+  },
+  piluleFusion: {
+    alignSelf: "flex-start",
+    paddingHorizontal: S.md,
+    paddingVertical: S.xs,
+    borderRadius: R.full,
+    borderWidth: 1,
+    marginTop: S.xs,
   },
   pied: {
     backgroundColor: C.surfaceLowest,

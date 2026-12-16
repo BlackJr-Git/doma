@@ -25,7 +25,7 @@ npm run ai            # http://localhost:8787
 npm start             # Expo (QR code Expo Go)
 npm run web           # aperçu navigateur (expo-sqlite web + wasm)
 
-npm test              # tests : migration, péremption, boucle stock/liste, actions IA, ticket, schémas IA
+npm test              # tests : migration, péremption, boucle stock/liste, actions IA, ticket, interactions, schémas IA
 npm run typecheck     # tsc --noEmit (app)
 npm run typecheck:server
 ```
@@ -43,14 +43,14 @@ src/
     driver.ts            # contrat Db (partagé expo-sqlite / tests)
     migrate.ts           # runner PRAGMA user_version
     migrations/001_init.sql|ts  # schéma V1 (9 tables, 3 vues)
-    repositories/        # foyer, produits, stock, courses (aucune requête SQL hors d'ici)
+    repositories/        # foyer, produits, stock, courses, journal (aucune requête SQL hors d'ici)
     rules/peremption.ts  # règle « péremption estimée » (pure)
     client.ts            # ouverture expo-sqlite + migrations (foyer vide au premier lancement)
   features/ai/client.ts  # client HTTP du moteur IA (ticket, dictée, assistant)
   features/ai/actions.ts # exécution locale des actions IA sur les repositories (+ liste auto)
   features/ticket/ticket.ts # validation d'un ticket : produits, lots, mouvements, liste
   features/voice/useDictee.ts  # dictée vocale (expo-speech-recognition, chargé paresseusement)
-  screens/               # Accueil, Stock, Courses, Assistant, TicketTexte, ValidationTicket
+  screens/               # Accueil, Stock, Courses, Assistant, TicketTexte, ValidationTicket, Gaspillage
   ui/                    # thème (tokens maquettes), composants, format
 server/
   index.ts               # routes /api/analyser-ticket, /api/interpreter-dictee, /api/assistant, /api/sante
@@ -70,8 +70,11 @@ tests/                   # vitest
 - Transfert de zone : péremption recalculée, `date_congelation` renseignée, mouvement `transfert`
 - Tout changement de stock écrit dans `mouvements_stock` (entrée, niveau, transfert, consommé, jeté)
 - Liste automatique : produit de fond au niveau « bas » (ou « épuisé » selon le déclencheur) → liste de courses, sans doublon — relancée après chaque écriture de l'app
-- Cochage au magasin : crée le lot dans la zone conseillée (source `liste`) ; décochage : l'annule s'il n'a pas été modifié
-- Ticket : l'utilisateur colle le texte réel de son ticket (OCR photo pas encore branché) → moteur IA → écran de validation → un lot `ticket` + mouvement par ligne, article de liste soldé
+- Liste de fond : ajout d'un indispensable, bascule du déclencheur (bas / épuisé), retrait
+- Cochage au magasin : crée le lot dans la zone conseillée (source `liste`) ; pour un article libre, l'app demande la zone et crée le produit. Décocher (12 dernières heures) annule le lot s'il n'a pas été modifié depuis
+- Ticket : l'utilisateur colle le texte réel de son ticket (OCR photo pas encore branché) → moteur IA → écran de validation → un lot `ticket` + mouvement par ligne, article de liste soldé. Si un article a été coché au magasin dans les 6 dernières heures, la fusion dans ce lot est proposée
+- Gaspillage : tout retrait « jeté » alimente l'écran des produits jetés sur 30 jours (accessible depuis l'Accueil)
+- `journal_ia` : chaque réponse IA (ticket, dictée, assistant) est journalisée avec sa saisie ; les corrections de la validation ticket (articles retirés, zones changées, fusions) sont enregistrées à côté
 - **Moteur IA** : ticket → articles structurés ; dictée → actions ; assistant conversationnel → réponse + actions.
   Les actions sont exécutées **localement** par l'app (`features/ai/actions.ts`, jamais de SQL côté IA) : `ajouter_stock`, `changer_niveau`, `retirer_stock`, `transferer`, `ajouter_liste`, `retirer_liste` (+ `consulter_stock` et `conseil_conservation` en lecture). Suppressions, jetés et transferts passent par une confirmation dans l'Assistant.
 
@@ -79,9 +82,7 @@ tests/                   # vitest
 
 - [ ] Lecture photo/OCR réelle du ticket (l'écran « Photo du ticket » accepte pour l'instant le texte collé)
 - [ ] Auth + Supabase (migration des 3 routes du serveur en Edge Functions)
-- [ ] Notifications locales (péremption, rappel courses, plage d'absence)
-- [ ] Écran gaspillage + `journal_ia`
-- [ ] Liste de fond : écran de gestion
+- [ ] Notifications locales (péremption, rappel courses, plage d'absence) + écran Paramètres
 - [ ] V2 menus, V3 ménage
 
 ## Limites connues

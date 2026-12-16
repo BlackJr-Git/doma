@@ -12,6 +12,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
 import AddToListIcon from "@hugeicons/core-free-icons/AddToListIcon";
 import Bookshelf02Icon from "@hugeicons/core-free-icons/Bookshelf02Icon";
 import ChevronRightIcon from "@hugeicons/core-free-icons/ChevronRightIcon";
+import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import ReceiptTextIcon from "@hugeicons/core-free-icons/ReceiptTextIcon";
@@ -34,6 +35,8 @@ interface Props {
   onOuvrirCourses: () => void;
   onOuvrirStock: (zone?: Zone) => void;
   onScan: () => void;
+  gaspillage: number;
+  onOuvrirGaspillage: () => void;
 }
 
 type Proposition =
@@ -49,6 +52,8 @@ export function AccueilScreen({
   onOuvrirCourses,
   onOuvrirStock,
   onScan,
+  gaspillage,
+  onOuvrirGaspillage,
 }: Props) {
   const [recherche, setRecherche] = useState("");
   const [ignorees, setIgnorees] = useState<string[]>([]);
@@ -242,6 +247,22 @@ export function AccueilScreen({
         </View>
         <Text style={[T.bodyVariant, { color: C.onSurfaceVariant }]}>
           {liste.length} article{liste.length > 1 ? "s" : ""} prêt{liste.length > 1 ? "s" : ""} · Supermarché ({nbSupermarche}) et Marché ({nbMarche})
+        </Text>
+      </Pressable>
+
+      {/* Gaspillage */}
+      <Pressable style={st.carteCourses} onPress={onOuvrirGaspillage}>
+        <View style={st.enteteSection}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm }}>
+            <HugeiconsIcon icon={Delete02Icon} size={20} color={C.primary} strokeWidth={1.8} />
+            <Text style={T.titleMd}>Gaspillage</Text>
+          </View>
+          <HugeiconsIcon icon={ChevronRightIcon} size={20} color={C.onSurfaceVariant} strokeWidth={1.8} />
+        </View>
+        <Text style={[T.bodyVariant, { color: C.onSurfaceVariant }]}>
+          {gaspillage === 0
+            ? "Aucun produit jeté sur les 30 derniers jours."
+            : `${gaspillage} produit${gaspillage > 1 ? "s" : ""} jeté${gaspillage > 1 ? "s" : ""} sur les 30 derniers jours.`}
         </Text>
       </Pressable>
     </ScrollView>
