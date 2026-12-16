@@ -8,24 +8,18 @@ import SnowflakeIcon from "@hugeicons/core-free-icons/SnowflakeIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 
 import type { Zone } from "../db/types";
+import type { LigneTicket } from "../features/ticket/ticket";
 import { EnteteRetour } from "../ui/composants";
 import { C, F, R, S, T } from "../ui/theme";
 import { heureCourte, libelleZone } from "../ui/format";
 
-export interface LigneTicket {
-  id: string;
-  nom: string;
-  quantite?: number | null;
-  unite?: string | null;
-  note?: string | null;
-  zoneSuggeree: Zone;
-}
+export type { LigneTicket };
 
 interface Props {
   lignes: LigneTicket[];
+  magasin?: "supermarche" | "marche";
   onRetour: () => void;
   onValider: (lignes: LigneTicket[]) => Promise<void>;
-  estDemo?: boolean;
 }
 
 const ORDRE_ZONES: Zone[] = ["frigo", "congelateur", "placard"];
@@ -40,7 +34,7 @@ function suffixeQuantite(ligne: LigneTicket): string {
   return ` (${ligne.quantite} ${unite})`;
 }
 
-export function ValidationTicketScreen({ lignes, onRetour, onValider, estDemo }: Props) {
+export function ValidationTicketScreen({ lignes, magasin = "supermarche", onRetour, onValider }: Props) {
   const [exclues, setExclues] = useState<string[]>([]);
   const [zones, setZones] = useState<Record<string, Zone>>(() =>
     Object.fromEntries(lignes.map((l) => [l.id, l.zoneSuggeree])),
@@ -85,15 +79,10 @@ export function ValidationTicketScreen({ lignes, onRetour, onValider, estDemo }:
       />
       <ScrollView contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false}>
         <View style={{ gap: S.xs }}>
-          <Text style={T.display}>Ticket Supermarché</Text>
+          <Text style={T.display}>Ticket {magasin === "marche" ? "Marché" : "Supermarché"}</Text>
           <Text style={T.bodyVariant}>
             Aujourd'hui, {heureCourte()} · Touchez une zone pour la modifier avant de ranger.
           </Text>
-          {estDemo ? (
-            <Text style={[T.labelMd, { color: C.secondary }]}>
-              Exemple de démonstration — la lecture photo d'un ticket n'est pas encore branchée.
-            </Text>
-          ) : null}
         </View>
 
         {conseil ? (

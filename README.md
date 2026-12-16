@@ -25,7 +25,7 @@ npm run ai            # http://localhost:8787
 npm start             # Expo (QR code Expo Go)
 npm run web           # aperçu navigateur (expo-sqlite web + wasm)
 
-npm test              # tests : migration, péremption, boucle stock/liste, schémas IA
+npm test              # tests : migration, péremption, boucle stock/liste, actions IA, ticket, schémas IA
 npm run typecheck     # tsc --noEmit (app)
 npm run typecheck:server
 ```
@@ -45,12 +45,13 @@ src/
     migrations/001_init.sql|ts  # schéma V1 (9 tables, 3 vues)
     repositories/        # foyer, produits, stock, courses (aucune requête SQL hors d'ici)
     rules/peremption.ts  # règle « péremption estimée » (pure)
-    seed.ts, client.ts
+    client.ts            # ouverture expo-sqlite + migrations (foyer vide au premier lancement)
   features/ai/client.ts  # client HTTP du moteur IA (ticket, dictée, assistant)
+  features/ai/actions.ts # exécution locale des actions IA sur les repositories (+ liste auto)
+  features/ticket/ticket.ts # validation d'un ticket : produits, lots, mouvements, liste
   features/voice/useDictee.ts  # dictée vocale (expo-speech-recognition, chargé paresseusement)
-  screens/               # Accueil, Stock, Courses, Assistant, ValidationTicket
+  screens/               # Accueil, Stock, Courses, Assistant, TicketTexte, ValidationTicket
   ui/                    # thème (tokens maquettes), composants, format
-  data/ticketDemo.ts     # ticket texte de démonstration (en attendant l'OCR photo)
 server/
   index.ts               # routes /api/analyser-ticket, /api/interpreter-dictee, /api/assistant, /api/sante
   deepseek.ts            # appel au modèle en JSON + validation zod + 1 retry
@@ -64,17 +65,19 @@ tests/                   # vitest
 ## Règles déjà implémentées (V1)
 
 - Migration incrémentale `PRAGMA user_version` (idempotente)
+- Démarrage sur un foyer vide : seules les tables de référence (foyer + 6 rayons) sont créées, aucune donnée fictive
 - Péremption estimée : date d'entrée + durée de la zone, puis minimum avec ouverture + durée après ouverture
 - Transfert de zone : péremption recalculée, `date_congelation` renseignée, mouvement `transfert`
 - Tout changement de stock écrit dans `mouvements_stock` (entrée, niveau, transfert, consommé, jeté)
-- Liste automatique : produit de fond au niveau « bas » (ou « épuisé » selon le déclencheur) → liste de courses, sans doublon
+- Liste automatique : produit de fond au niveau « bas » (ou « épuisé » selon le déclencheur) → liste de courses, sans doublon — relancée après chaque écriture de l'app
 - Cochage au magasin : crée le lot dans la zone conseillée (source `liste`) ; décochage : l'annule s'il n'a pas été modifié
+- Ticket : l'utilisateur colle le texte réel de son ticket (OCR photo pas encore branché) → moteur IA → écran de validation → un lot `ticket` + mouvement par ligne, article de liste soldé
 - **Moteur IA** : ticket → articles structurés ; dictée → actions ; assistant conversationnel → réponse + actions.
-  Les actions sont exécutées **localement** par l'app (jamais de SQL côté IA) ; suppressions, jetés et transferts passent par une confirmation dans l'Assistant.
+  Les actions sont exécutées **localement** par l'app (`features/ai/actions.ts`, jamais de SQL côté IA) : `ajouter_stock`, `changer_niveau`, `retirer_stock`, `transferer`, `ajouter_liste`, `retirer_liste` (+ `consulter_stock` et `conseil_conservation` en lecture). Suppressions, jetés et transferts passent par une confirmation dans l'Assistant.
 
 ## Reste à faire
 
-- [ ] Lecture photo/OCR réelle du ticket (le serveur reçoit pour l'instant le texte du ticket)
+- [ ] Lecture photo/OCR réelle du ticket (l'écran « Photo du ticket » accepte pour l'instant le texte collé)
 - [ ] Auth + Supabase (migration des 3 routes du serveur en Edge Functions)
 - [ ] Notifications locales (péremption, rappel courses, plage d'absence)
 - [ ] Écran gaspillage + `journal_ia`

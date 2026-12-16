@@ -16,24 +16,22 @@ import { IBMPlexMono_500Medium } from "@expo-google-fonts/ibm-plex-mono";
 import { getDatabase } from "./src/db/client";
 import {
   ajouterArticle,
+  autoCompleterListe,
   cocherArticle,
   listerListeFond,
   listerListeOuverte,
-  marquerAcheteApresTicket,
-  retirerArticle,
   type ListerListeFond,
 } from "./src/db/repositories/courses";
-import { listProduits, normaliserNom, upsertProduit } from "./src/db/repositories/produits";
+import { listProduits, upsertProduit } from "./src/db/repositories/produits";
 import {
   changerNiveau,
   entrerLot,
   listerBientotPerimes,
   listerStockActif,
-  retirer,
   transferer,
 } from "./src/db/repositories/stock";
 import type { ListeCourse, Niveau, StockActif, Zone } from "./src/db/types";
-import { TICKET_DEMO, TICKET_DEMO_TEXTE } from "./src/data/ticketDemo";
+import { appliquerActionsIA } from "./src/features/ai/actions";
 import {
   analyserTicket,
   demanderAssistant,
@@ -42,16 +40,20 @@ import {
   type ActionIA,
   type ContexteIA,
 } from "./src/features/ai/client";
+import { validerTicket as validerLignesTicket, type LigneTicket } from "./src/features/ticket/ticket";
 import { AccueilScreen } from "./src/screens/Accueil";
 import { AssistantScreen } from "./src/screens/Assistant";
 import { CoursesScreen } from "./src/screens/Courses";
 import { StockScreen } from "./src/screens/Stock";
-import { ValidationTicketScreen, type LigneTicket } from "./src/screens/ValidationTicket";
+import { TicketTexteScreen } from "./src/screens/TicketTexte";
+import { ValidationTicketScreen } from "./src/screens/ValidationTicket";
 import { Banniere, Entete, NavBas, type Onglet } from "./src/ui/composants";
 import { C, F } from "./src/ui/theme";
-import { heureCourte, libelleZone } from "./src/ui/format";
+import { heureCourte } from "./src/ui/format";
 
-type Route = { nom: Onglet; zone?: Zone } | { nom: "ticket" };
+type Route =
+  | { nom: "accueil" | "stock" | "courses" | "assistant"; zone?: Zone }
+  | { nom: "ticket"; etape: "saisie" | "validation" };
 
 const NIVEAU_SUIVANT: Record<Niveau, Niveau> = { ok: "bas", bas: "epuise", epuise: "ok" };
 
@@ -74,9 +76,9 @@ export default function App() {
   const [fond, setFond] = useState<ListerListeFond[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [iaPrete, setIaPrete] = useState(false);
-  const [lignesTicket, setLignesTicket] = useState<LigneTicket[]>(TICKET_DEMO);
-  const [ticketIA, setTicketIA] = useState(false);
-  const [chargementTicket, setChargementTicket] = useState(false);
+  const [nomsProduits, setNomsProduits] = useState<string[]>([]);
+  const [lignesTicket, setLignesTicket] = useState<LigneTicket[]>([]);
+  const [ticketMagasin, setTicketMagasin] = useState<"supermarche" | "marche">("supermarche");
 
   useEffect(() => {
     let actif = true;
@@ -94,16 +96,18 @@ export default function App() {
 
   const rafraichir = useCallback(async () => {
     const { db, foyerId } = await getDatabase();
-    const [s, b, l, f] = await Promise.all([
+    const [s, b, l, f, p] = await Promise.all([
       listerStockActif(db, foyerId),
       listerBientotPerimes(db, foyerId),
       listerListeOuverte(db, foyerId),
       listerListeFond(db, foyerId),
+      listProduits(db, foyerId),
     ]);
     setStock(s);
     setBientot(b);
     setListe(l);
     setFond(f);
+    setNomsProduits(p.map((produit) => produit.nom));
   }, []);
 
   useEffect(() => {
@@ -118,9 +122,12 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [message]);
 
+  /** Exécute une écriture puis relance la règle de liste automatique (brief §9). */
   const appliquer = async (action: () => Promise<void>) => {
     try {
       await action();
+      const { db, foyerId } = await getDatabase();
+      await autoCompleterListe(db, foyerId);
       await rafraichir();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : String(e));
@@ -172,26 +179,8 @@ export default function App() {
   const validerTicket = async (lignes: LigneTicket[]) => {
     await appliquer(async () => {
       const { db, foyerId } = await getDatabase();
-      for (const l of lignes) {
-        const produitId = await upsertProduit(db, foyerId, {
-          nom: l.nom,
-          zoneConseillee: l.zoneSuggeree,
-          dureeFrigoJ: l.zoneSuggeree === "frigo" ? 7 : null,
-          dureeCongelateurJ: l.zoneSuggeree === "congelateur" ? 180 : null,
-          dureePlacardJ: l.zoneSuggeree === "placard" ? 365 : null,
-          uniteDefaut: l.unite ?? null,
-        });
-        await entrerLot(db, {
-          foyerId,
-          produitId,
-          zone: l.zoneSuggeree,
-          quantite: l.quantite ?? null,
-          unite: l.unite ?? null,
-          source: "ticket",
-        });
-        await marquerAcheteApresTicket(db, foyerId, produitId);
-      }
-      setMessage(`${lignes.length} article${lignes.length > 1 ? "s" : ""} rangé${lignes.length > 1 ? "s" : ""} dans le stock.`);
+      const nb = await validerLignesTicket(db, foyerId, lignes);
+      setMessage(`${nb} article${nb > 1 ? "s" : ""} rangé${nb > 1 ? "s" : ""} dans le stock.`);
     });
   };
 
@@ -206,108 +195,16 @@ export default function App() {
       unite: s.unite,
     })),
     liste: liste.map((l) => ({ libelle: l.libelle, magasin: l.magasin, rayon: l.rayon })),
-    produits_connus: [...new Set([...stock.map((s) => s.nom), ...liste.map((l) => l.libelle)])],
+    produits_connus: nomsProduits,
   };
 
   /** Applique localement les actions proposées par le modèle (jamais de SQL dans l'IA). */
-  const appliquerActions = async (actions: ActionIA[]): Promise<string[]> => {
+  const appliquerActions = async (
+    actions: ActionIA[],
+    source: "assistant" | "dictee" = "assistant",
+  ): Promise<string[]> => {
     const { db, foyerId } = await getDatabase();
-    const faits: string[] = [];
-    const produits = await listProduits(db, foyerId);
-    const lots = await listerStockActif(db, foyerId);
-
-    const texte = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-    const zoneValide = (v: unknown): Zone | null =>
-      v === "frigo" || v === "congelateur" || v === "placard" ? v : null;
-    const trouverProduit = (nom: string) => produits.find((p) => normaliserNom(p.nom) === normaliserNom(nom));
-    const trouverLot = (nom: string) =>
-      lots.find((l) => normaliserNom(l.nom) === normaliserNom(nom)) ??
-      lots.find(
-        (l) => normaliserNom(l.nom).includes(normaliserNom(nom)) || normaliserNom(nom).includes(normaliserNom(l.nom)),
-      );
-
-    for (const action of actions) {
-      const p = action.params ?? {};
-      const nom = texte(p.produit) || texte(p.produit_ou_libelle);
-      switch (action.outil) {
-        case "ajouter_stock": {
-          if (!nom) break;
-          const zone = zoneValide(p.zone) ?? "frigo";
-          const existant = trouverProduit(nom);
-          const produitId = existant?.id ?? (await upsertProduit(db, foyerId, { nom, zoneConseillee: zone }));
-          await entrerLot(db, {
-            foyerId,
-            produitId,
-            zone,
-            quantite: typeof p.quantite === "number" ? p.quantite : null,
-            unite: texte(p.unite) || null,
-            source: "assistant",
-          });
-          faits.push(`${nom} ajouté au ${libelleZone(zone).toLowerCase()}`);
-          break;
-        }
-        case "changer_niveau": {
-          const niveau =
-            p.niveau === "ok" || p.niveau === "bas" || p.niveau === "epuise" ? (p.niveau as Niveau) : null;
-          const lot = nom ? trouverLot(nom) : undefined;
-          if (niveau && lot) {
-            await changerNiveau(db, lot.id, niveau);
-            const libelle = niveau === "epuise" ? "Plus rien" : niveau === "bas" ? "Il en reste peu" : "J'en ai";
-            faits.push(`${lot.nom} → « ${libelle} »`);
-          }
-          break;
-        }
-        case "retirer_stock": {
-          const lot = nom ? trouverLot(nom) : undefined;
-          if (lot) {
-            const raison = p.raison === "jete" ? "jete" : "consomme";
-            await retirer(db, lot.id, raison);
-            faits.push(`${lot.nom} ${raison === "jete" ? "jeté" : "consommé"}`);
-          }
-          break;
-        }
-        case "transferer": {
-          const zoneVers = zoneValide(p.zone_vers);
-          const lot = nom ? trouverLot(nom) : undefined;
-          if (lot && zoneVers) {
-            await transferer(db, lot.id, zoneVers);
-            faits.push(`${lot.nom} transféré vers ${libelleZone(zoneVers).toLowerCase()}`);
-          }
-          break;
-        }
-        case "ajouter_liste": {
-          if (!nom) break;
-          const produit = trouverProduit(nom);
-          await ajouterArticle(db, {
-            foyerId,
-            produitId: produit?.id ?? null,
-            libelleLibre: produit ? null : nom,
-            quantite: typeof p.quantite === "number" ? p.quantite : null,
-            unite: texte(p.unite) || null,
-            magasin: p.magasin === "marche" ? "marche" : p.magasin === "supermarche" ? "supermarche" : null,
-            raison: "assistant",
-          });
-          faits.push(`${nom} ajouté à la liste de courses`);
-          break;
-        }
-        case "retirer_liste": {
-          if (!nom) break;
-          const item = liste.find(
-            (l) =>
-              normaliserNom(l.libelle).includes(normaliserNom(nom)) ||
-              normaliserNom(nom).includes(normaliserNom(l.libelle)),
-          );
-          if (item) {
-            await retirerArticle(db, item.id);
-            faits.push(`${item.libelle} retiré de la liste`);
-          }
-          break;
-        }
-        default:
-          break;
-      }
-    }
-
+    const faits = await appliquerActionsIA(db, foyerId, actions, { source });
     if (faits.length > 0) await rafraichir();
     return faits;
   };
@@ -318,7 +215,7 @@ export default function App() {
     try {
       const reponse = await interpreterDictee(texteDit, contexteIA.produits_connus, contexteIA);
       const directes = reponse.actions.filter((a) => !a.confirmation_requise);
-      const faits = await appliquerActions(directes);
+      const faits = await appliquerActions(directes, "dictee");
       const bloques = reponse.actions.length - directes.length;
       const detail = faits.length > 0 ? ` (${faits.join(", ")})` : "";
       const suite = bloques > 0 ? ` — ${bloques} action(s) à confirmer dans l'Assistant.` : "";
@@ -332,37 +229,32 @@ export default function App() {
     }
   };
 
-  /** Photo ticket : texte du ticket → structuré par le modèle → écran de validation. */
-  const ouvrirTicket = async () => {
-    if (chargementTicket) return;
-    if (!iaPrete) {
-      setLignesTicket(TICKET_DEMO);
-      setTicketIA(false);
-      setRoute({ nom: "ticket" });
-      return;
-    }
-    setChargementTicket(true);
+  /** Ouvre l'entrée du ticket (texte collé par l'utilisateur, en attendant l'OCR photo). */
+  const ouvrirTicket = () => setRoute({ nom: "ticket", etape: "saisie" });
+
+  /** Analyse le texte réel du ticket avec le modèle, puis ouvre l'écran de validation. */
+  const analyserTexteTicket = async (texteTicket: string): Promise<string | null> => {
+    if (!iaPrete) return "Le moteur IA local n'est pas joignable. Lancez « npm run ai » puis réessayez.";
     try {
-      const reponse = await analyserTicket(TICKET_DEMO_TEXTE, contexteIA.produits_connus);
+      const reponse = await analyserTicket(texteTicket, nomsProduits);
+      if (reponse.articles.length === 0) return "Aucun article reconnu dans ce texte.";
       setLignesTicket(
         reponse.articles.map((a, i) => ({
-          id: `ia-${i}`,
+          id: `ia-${Date.now()}-${i}`,
           nom: a.nom,
           quantite: a.quantite ?? null,
           unite: a.unite ?? null,
           note: a.note ?? a.conseil ?? null,
+          portions: a.portions_suggerees ?? null,
           zoneSuggeree: a.zone_conseillee,
         })),
       );
-      setTicketIA(true);
-    } catch {
-      setLignesTicket(TICKET_DEMO);
-      setTicketIA(false);
-      setMessage("IA indisponible : ticket de démonstration utilisé.");
-    } finally {
-      setChargementTicket(false);
+      setTicketMagasin(reponse.magasin === "marche" ? "marche" : "supermarche");
+      setRoute({ nom: "ticket", etape: "validation" });
+      return null;
+    } catch (e) {
+      return `Analyse impossible : ${e instanceof Error ? e.message : String(e)}`;
     }
-    setRoute({ nom: "ticket" });
   };
 
   if ((!policesPretes && !erreurPolice) || chargement) {
@@ -396,12 +288,20 @@ export default function App() {
       <StatusBar style="dark" />
       <View style={st.cadre}>
         {route.nom === "ticket" ? (
-          <ValidationTicketScreen
-            lignes={lignesTicket}
-            estDemo={!ticketIA}
-            onRetour={() => setRoute({ nom: "stock" })}
-            onValider={validerTicket}
-          />
+          route.etape === "saisie" ? (
+            <TicketTexteScreen
+              iaDisponible={iaPrete}
+              onRetour={() => setRoute({ nom: "stock" })}
+              onAnalyser={analyserTexteTicket}
+            />
+          ) : (
+            <ValidationTicketScreen
+              lignes={lignesTicket}
+              magasin={ticketMagasin}
+              onRetour={() => setRoute({ nom: "stock" })}
+              onValider={validerTicket}
+            />
+          )
         ) : (
           <>
             <Entete statut={`${heureCourte()} · Maison`} />
