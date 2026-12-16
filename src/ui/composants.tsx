@@ -8,14 +8,15 @@ import CloudOffIcon from "@hugeicons/core-free-icons/CloudOffIcon";
 import CottageIcon from "@hugeicons/core-free-icons/CottageIcon";
 import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
 import Home01Icon from "@hugeicons/core-free-icons/Home01Icon";
+import LogOutIcon from "@hugeicons/core-free-icons/LogOutIcon";
 import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
 
 import { C, F, R, S, T } from "./theme";
 
 export type Onglet = "accueil" | "stock" | "courses" | "assistant";
 
-/** En-tête des écrans racine : marque Doma + pastille de statut. */
-export function Entete({ statut }: { statut: string }) {
+/** En-tête des écrans racine : marque Doma + pastille de statut (+ déconnexion). */
+export function Entete({ statut, onDeconnexion }: { statut: string; onDeconnexion?: () => void }) {
   return (
     <View style={st.entete}>
       <View style={st.marque}>
@@ -24,9 +25,22 @@ export function Entete({ statut }: { statut: string }) {
         </View>
         <Text style={st.marqueTexte}>Doma</Text>
       </View>
-      <View style={st.piluleStatut}>
-        <HugeiconsIcon icon={CloudOffIcon} size={14} color={C.success} strokeWidth={1.8} />
-        <Text style={[T.labelMd, { color: C.onSurfaceVariant }]}>{statut}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={st.piluleStatut}>
+          <HugeiconsIcon icon={CloudOffIcon} size={14} color={C.success} strokeWidth={1.8} />
+          <Text style={[T.labelMd, { color: C.onSurfaceVariant }]}>{statut}</Text>
+        </View>
+        {onDeconnexion ? (
+          <Pressable
+            onPress={onDeconnexion}
+            accessibilityRole="button"
+            accessibilityLabel="Se déconnecter"
+            hitSlop={8}
+            style={({ pressed }) => [st.boutonDeconnexion, pressed && { backgroundColor: C.surfaceContainer }]}
+          >
+            <HugeiconsIcon icon={LogOutIcon} size={16} color={C.onSurfaceVariant} strokeWidth={1.8} />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -202,6 +216,16 @@ const st = StyleSheet.create({
     paddingHorizontal: S.md,
     paddingVertical: S.xs,
     borderRadius: R.full,
+    backgroundColor: C.surfaceLow,
+    borderWidth: 1,
+    borderColor: C.outlineVariant,
+  },
+  boutonDeconnexion: {
+    width: 32,
+    height: 32,
+    borderRadius: R.full,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: C.surfaceLow,
     borderWidth: 1,
     borderColor: C.outlineVariant,

@@ -9,6 +9,7 @@ import {
 
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
+import type { Session } from "@supabase/supabase-js";
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from "@expo-google-fonts/dm-sans";
 import { Newsreader_600SemiBold } from "@expo-google-fonts/newsreader";
 import { IBMPlexMono_500Medium } from "@expo-google-fonts/ibm-plex-mono";
@@ -40,6 +41,7 @@ import {
 } from "./src/db/repositories/stock";
 import type { ListeCourse, Niveau, StockActif, Zone } from "./src/db/types";
 import { appliquerActionsIA } from "./src/features/ai/actions";
+import { supabase, supabaseConfigure } from "./src/features/auth/supabase";
 import {
   analyserTicket,
   demanderAssistant,
@@ -55,6 +57,7 @@ import {
 } from "./src/features/ticket/ticket";
 import { AccueilScreen } from "./src/screens/Accueil";
 import { AssistantScreen } from "./src/screens/Assistant";
+import { ConnexionScreen } from "./src/screens/Connexion";
 import { CoursesScreen } from "./src/screens/Courses";
 import { GaspillageScreen } from "./src/screens/Gaspillage";
 import { StockScreen } from "./src/screens/Stock";
@@ -96,9 +99,31 @@ export default function App() {
   const [lignesTicket, setLignesTicket] = useState<LigneTicket[]>([]);
   const [ticketMagasin, setTicketMagasin] = useState<"supermarche" | "marche">("supermarche");
   const journalTicketId = useRef<string | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [authPrete, setAuthPrete] = useState(!supabaseConfigure);
+
+  // Session Supabase (Auth e-mail obligatoire pour les fonctions IA, brief §5).
+  useEffect(() => {
+    if (!supabase) return;
+    let actif = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!actif) return;
+      setSession(data.session ?? null);
+      setAuthPrete(true);
+    });
+    const { data: abonnement } = supabase.auth.onAuthStateChange((_evenement, nouvelle) => setSession(nouvelle));
+    return () => {
+      actif = false;
+      abonnement.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     let actif = true;
+    if (supabaseConfigure && !session) {
+      setIaPrete(false);
+      return;
+    }
     santeIA()
       .then((s) => {
         if (actif) setIaPrete(Boolean(s.ok && s.cleConfiguree));
@@ -109,7 +134,8 @@ export default function App() {
     return () => {
       actif = false;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.access_token]);
 
   const rafraichir = useCallback(async () => {
     const { db, foyerId } = await getDatabase();
@@ -366,6 +392,28 @@ export default function App() {
     );
   }
 
+  if (supabaseConfigure && !authPrete) {
+    return (
+      <SafeAreaView style={[st.ecran, st.centre]}>
+        <ActivityIndicator color={C.primary} />
+        <Text style={{ fontFamily: F.regular, fontSize: 14, color: C.onSurfaceVariant }}>
+          Connexion…
+        </Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (supabaseConfigure && !session) {
+    return (
+      <SafeAreaView style={st.ecran}>
+        <StatusBar style="dark" />
+        <View style={st.cadre}>
+          <ConnexionScreen />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (erreur) {
     return (
       <SafeAreaView style={[st.ecran, st.centre]}>
@@ -404,7 +452,10 @@ export default function App() {
           <GaspillageScreen jetes={gaspillage} onRetour={() => setRoute({ nom: "accueil" })} />
         ) : (
           <>
-            <Entete statut={`${heureCourte()} · Maison`} />
+            <Entete
+              statut={`${heureCourte()} · Maison`}
+              onDeconnexion={supabaseConfigure ? () => void supabase?.auth.signOut() : undefined}
+            />
             {message ? (
               <View style={st.zoneBanniere}>
                 <Banniere texte={message} onFermer={() => setMessage(null)} />

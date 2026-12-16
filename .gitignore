@@ -43,3 +43,6 @@ yarn-error.*
 # secrets & env locaux
 .env
 server/.env
+
+# CLI Supabase (état local)
+supabase/.temp/
