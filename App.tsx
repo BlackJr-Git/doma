@@ -10,6 +10,15 @@ import {
   View,
 } from "react-native";
 
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
+import Alert01Icon from "@hugeicons/core-free-icons/Alert01Icon";
+import CheckmarkSquare02Icon from "@hugeicons/core-free-icons/CheckmarkSquare02Icon";
+import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
+import Home01Icon from "@hugeicons/core-free-icons/Home01Icon";
+import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
+import SnowflakeIcon from "@hugeicons/core-free-icons/SnowflakeIcon";
+import WardrobeIcon from "@hugeicons/core-free-icons/Wardrobe01Icon";
+
 import { getDatabase } from "./src/db/client";
 import {
   cocherArticle,
@@ -39,10 +48,10 @@ const COULEURS = {
   bordure: "#E8E1D6",
 };
 
-const ZONES: { cle: Zone; label: string; emoji: string }[] = [
-  { cle: "frigo", label: "Frigo", emoji: "🧊" },
-  { cle: "congelateur", label: "Congélateur", emoji: "❄️" },
-  { cle: "placard", label: "Placard", emoji: "🗄️" },
+const ZONES: { cle: Zone; label: string; icone: IconSvgElement }[] = [
+  { cle: "frigo", label: "Frigo", icone: FridgeIcon },
+  { cle: "congelateur", label: "Congélateur", icone: SnowflakeIcon },
+  { cle: "placard", label: "Placard", icone: WardrobeIcon },
 ];
 
 const NIVEAUX: Record<Niveau, { label: string; suivant: Niveau }> = {
@@ -160,16 +169,22 @@ export default function App() {
       <View style={styles.onglets}>
         {(
           [
-            { cle: "accueil", label: "Aujourd'hui" },
-            { cle: "stock", label: "Stock" },
-            { cle: "liste", label: "Liste" },
-          ] as { cle: Onglet; label: string }[]
+            { cle: "accueil", label: "Aujourd'hui", icone: Home01Icon },
+            { cle: "stock", label: "Stock", icone: FridgeIcon },
+            { cle: "liste", label: "Liste", icone: ShoppingCart01Icon },
+          ] as { cle: Onglet; label: string; icone: IconSvgElement }[]
         ).map((o) => (
           <Pressable
             key={o.cle}
             onPress={() => setOnglet(o.cle)}
             style={[styles.onglet, onglet === o.cle && styles.ongletActif]}
           >
+            <HugeiconsIcon
+              icon={o.icone}
+              size={20}
+              color={onglet === o.cle ? "#FFFFFF" : COULEURS.discret}
+              strokeWidth={1.8}
+            />
             <Text style={[styles.ongletTexte, onglet === o.cle && styles.ongletTexteActif]}>{o.label}</Text>
           </Pressable>
         ))}
@@ -192,7 +207,10 @@ function Accueil({
   return (
     <>
       <View style={styles.carte}>
-        <Text style={styles.carteTitre}>À consommer bientôt</Text>
+        <View style={styles.enteteCarte}>
+          <HugeiconsIcon icon={Alert01Icon} size={18} color={COULEURS.ambre} strokeWidth={1.8} />
+          <Text style={styles.carteTitre}>À consommer bientôt</Text>
+        </View>
         {bientot.length === 0 ? (
           <Text style={styles.discret}>Rien ne périme dans les 2 jours. Profites-en.</Text>
         ) : (
@@ -213,7 +231,10 @@ function Accueil({
       </View>
 
       <View style={styles.carte}>
-        <Text style={styles.carteTitre}>Liste de courses</Text>
+        <View style={styles.enteteCarte}>
+          <HugeiconsIcon icon={ShoppingCart01Icon} size={18} color={COULEURS.accent} strokeWidth={1.8} />
+          <Text style={styles.carteTitre}>Liste de courses</Text>
+        </View>
         {liste.length === 0 ? (
           <Text style={styles.discret}>Liste vide : tout est là.</Text>
         ) : (
@@ -231,11 +252,14 @@ function Accueil({
       </View>
 
       <View style={styles.carte}>
-        <Text style={styles.carteTitre}>Mon stock</Text>
+        <View style={styles.enteteCarte}>
+          <HugeiconsIcon icon={FridgeIcon} size={18} color={COULEURS.encre} strokeWidth={1.8} />
+          <Text style={styles.carteTitre}>Mon stock</Text>
+        </View>
         <View style={styles.zones}>
           {ZONES.map((z) => (
             <View key={z.cle} style={styles.zoneCarreau}>
-              <Text style={styles.zoneEmoji}>{z.emoji}</Text>
+              <HugeiconsIcon icon={z.icone} size={22} color={COULEURS.accent} strokeWidth={1.8} />
               <Text style={styles.grandNombre}>{compterZone(z.cle)}</Text>
               <Text style={styles.discret}>{z.label}</Text>
             </View>
@@ -256,9 +280,10 @@ function Stock({ stock, onCycler }: { stock: StockActif[]; onCycler: (item: Stoc
         const items = stock.filter((s) => s.zone === z.cle);
         return (
           <View key={z.cle} style={styles.carte}>
-            <Text style={styles.carteTitre}>
-              {z.emoji} {z.label}
-            </Text>
+            <View style={styles.enteteCarte}>
+              <HugeiconsIcon icon={z.icone} size={20} color={COULEURS.accent} strokeWidth={1.8} />
+              <Text style={styles.carteTitre}>{z.label}</Text>
+            </View>
             {items.length === 0 ? (
               <Text style={styles.discret}>Aucun lot dans cette zone.</Text>
             ) : (
@@ -295,13 +320,16 @@ function Liste({
 }) {
   return (
     <View style={styles.carte}>
-      <Text style={styles.carteTitre}>À acheter</Text>
+      <View style={styles.enteteCarte}>
+        <HugeiconsIcon icon={ShoppingCart01Icon} size={18} color={COULEURS.accent} strokeWidth={1.8} />
+        <Text style={styles.carteTitre}>À acheter</Text>
+      </View>
       {liste.length === 0 ? (
         <Text style={styles.discret}>Rien à acheter pour le moment.</Text>
       ) : (
         liste.map((item) => (
           <Pressable key={item.id} onPress={() => onCocher(item)} style={styles.ligne}>
-            <View style={styles.cercle} />
+            <HugeiconsIcon icon={CheckmarkSquare02Icon} size={22} color={COULEURS.accent} strokeWidth={1.8} />
             <View style={{ flex: 1 }}>
               <Text style={styles.ligneTitre}>{item.libelle}</Text>
               <Text style={styles.discret}>
@@ -377,7 +405,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COULEURS.bordure,
   },
-  carteTitre: { fontSize: 16, fontWeight: "700", color: COULEURS.encre, marginBottom: 10 },
+  carteTitre: { fontSize: 16, fontWeight: "700", color: COULEURS.encre },
+  enteteCarte: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
   discret: { fontSize: 13, color: COULEURS.discret },
   grandNombre: { fontSize: 34, fontWeight: "800", color: COULEURS.encre, marginTop: 4 },
   ligne: {
@@ -406,7 +435,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingVertical: 12,
   },
-  zoneEmoji: { fontSize: 18 },
   aide: { fontSize: 12, color: COULEURS.discret, marginTop: 8, fontStyle: "italic" },
   bandeau: { backgroundColor: COULEURS.vertDoux, borderRadius: 12, padding: 12 },
   bandeauTexte: { color: COULEURS.vert, fontSize: 13, fontWeight: "600" },
@@ -426,7 +454,7 @@ const styles = StyleSheet.create({
     borderTopColor: COULEURS.bordure,
     backgroundColor: COULEURS.carte,
   },
-  onglet: { flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: "center" },
+  onglet: { flex: 1, paddingVertical: 8, borderRadius: 12, alignItems: "center", gap: 3 },
   ongletActif: { backgroundColor: COULEURS.accent },
   ongletTexte: { fontSize: 14, fontWeight: "600", color: COULEURS.discret },
   ongletTexteActif: { color: "#FFFFFF" },
