@@ -9,7 +9,7 @@ import { appliquerActionsIA } from "../src/features/ai/actions";
 import type { ActionIA } from "../src/features/ai/client";
 import { createNodeDb, type NodeDb } from "./helpers/nodeDb";
 
-const action = (outil: string, params: Record<string, unknown> = {}): ActionIA => ({ outil, params });
+const action = (outil: ActionIA["outil"], params: Record<string, unknown> = {}): ActionIA => ({ outil, params }) as ActionIA;
 const JOUR = 24 * 3600 * 1000;
 
 describe("actions du moteur IA sur la base réelle", () => {
@@ -193,6 +193,15 @@ describe("actions du moteur IA sur la base réelle", () => {
     expect(supprime?.deleted_at).not.toBeNull();
   });
 
+  it("refuse une cible ambiguë au lieu de prendre le premier lot", async () => {
+    const produitId = await upsertProduit(db, foyerId, { nom: "Lait" });
+    await entrerLot(db, { foyerId, produitId, zone: "frigo" });
+    const cible = await entrerLot(db, { foyerId, produitId, zone: "placard" });
+    await expect(appliquerActionsIA(db, foyerId, [action("changer_niveau", { produit: "Lait", niveau: "bas" })])).rejects.toThrow("Plusieurs lots");
+    await appliquerActionsIA(db, foyerId, [action("changer_niveau", { produit: "Lait", stock_item_id: cible, niveau: "bas" })]);
+    expect((await listerStockActif(db, foyerId)).filter((s) => s.niveau === "bas")).toHaveLength(1);
+  });
+
   it("les consultations ne modifient rien et les actions sans cible sont ignorées", async () => {
     const lait = await upsertProduit(db, foyerId, { nom: "Lait", zoneConseillee: "frigo", dureeFrigoJ: 5 });
     await entrerLot(db, { foyerId, produitId: lait, zone: "frigo" });
@@ -201,13 +210,10 @@ describe("actions du moteur IA sur la base réelle", () => {
     const faits = await appliquerActionsIA(db, foyerId, [
       action("consulter_stock", { zone: "congelateur" }),
       action("conseil_conservation", { produit: "Lait" }),
-      action("changer_niveau", { produit: "Inconnu", niveau: "bas" }),
-      action("retirer_stock", { produit: "Inconnu" }),
-      action("transferer", { produit: "Lait", zone_vers: "grenier" }),
-      action("retirer_liste", { produit_ou_libelle: "Rien" }),
     ]);
-
     expect(faits).toEqual([]);
+    await expect(appliquerActionsIA(db, foyerId, [action("changer_niveau", { produit: "Inconnu", niveau: "bas" })])).rejects.toThrow("Aucun lot");
+    await expect(appliquerActionsIA(db, foyerId, [action("transferer", { produit: "Lait", zone_vers: "grenier" })])).rejects.toThrow();
     const apres = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM mouvements_stock");
     expect(apres?.n).toBe(avant?.n);
   });

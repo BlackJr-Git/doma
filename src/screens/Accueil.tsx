@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -10,7 +9,6 @@ import {
 
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
 import AddToListIcon from "@hugeicons/core-free-icons/AddToListIcon";
-import Bookshelf02Icon from "@hugeicons/core-free-icons/Bookshelf02Icon";
 import ChevronRightIcon from "@hugeicons/core-free-icons/ChevronRightIcon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
@@ -22,12 +20,17 @@ import SnowflakeIcon from "@hugeicons/core-free-icons/SnowflakeIcon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import Wardrobe01Icon from "@hugeicons/core-free-icons/Wardrobe01Icon";
 
-import type { ListeCourse, StockActif, Zone } from "../db/types";
+import { rechercherProduits } from "../db/rules/recherche";
+import { Bouton } from "../ui/formulaires";
+import type { Produit, ListeCourse, StockActif, Zone } from "../db/types";
 import { C, F, R, S, T } from "../ui/theme";
-import { echeanceConsommation, libelleZone, nombreEnLettres, salutation } from "../ui/format";
+import { FormulaireDefilant } from "../ui/clavier";
+import { echeanceConsommation, libelleQuantite, libelleZone, nombreEnLettres, salutation } from "../ui/format";
 
 interface Props {
   stock: StockActif[];
+  catalogue: Produit[];
+  onOuvrirLot: (id: string) => void;
   bientot: StockActif[];
   liste: ListeCourse[];
   onCongeler: (item: StockActif) => Promise<void>;
@@ -37,6 +40,7 @@ interface Props {
   onScan: () => void;
   gaspillage: number;
   onOuvrirGaspillage: () => void;
+  onAssistant: (message?: string) => void;
 }
 
 type Proposition =
@@ -44,6 +48,7 @@ type Proposition =
   | { cle: string; type: "acheter"; item: StockActif; nomGroupe: string };
 
 export function AccueilScreen({
+  catalogue, onOuvrirLot,
   stock,
   bientot,
   liste,
@@ -54,11 +59,13 @@ export function AccueilScreen({
   onScan,
   gaspillage,
   onOuvrirGaspillage,
+  onAssistant,
 }: Props) {
   const [recherche, setRecherche] = useState("");
+  const [maintenant] = useState(Date.now);
   const [ignorees, setIgnorees] = useState<string[]>([]);
 
-  const congelables = bientot.filter((i) => i.zone !== "congelateur");
+  const congelables = bientot.filter((i) => i.zone !== "congelateur" && i.niveau !== "epuise" && i.date_peremption_estimee && new Date(i.date_peremption_estimee).getTime() > maintenant && (i.duree_vie_congelateur_j ?? 0) > 0);
   const produitsEpuises = new Map<string, StockActif>();
   for (const s of stock) {
     if (s.niveau === "epuise" && !produitsEpuises.has(s.produit_id)) produitsEpuises.set(s.produit_id, s);
@@ -90,6 +97,7 @@ export function AccueilScreen({
       : "Aucune urgence. Doma attend votre accord avant de modifier le stock.";
 
   const nbFrigo = stock.filter((s) => s.zone === "frigo").length;
+  const resultatsRecherche = rechercherProduits(catalogue, stock, recherche);
   const nbCongel = stock.filter((s) => s.zone === "congelateur").length;
   const nbPlacard = stock.filter((s) => s.zone === "placard").length;
   const bientotFrigo = bientot.filter((s) => s.zone === "frigo").length;
@@ -98,24 +106,29 @@ export function AccueilScreen({
   const nbMarche = liste.filter((l) => l.magasin === "marche").length;
 
   return (
-    <ScrollView contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false}>
+    <FormulaireDefilant contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false}>
       {/* Saisie rapide */}
       <View style={st.barreRecherche}>
         <HugeiconsIcon icon={Search01Icon} size={20} color={C.onSurfaceVariant} strokeWidth={1.8} />
         <TextInput
           value={recherche}
           onChangeText={setRecherche}
-          placeholder="« J'ai fini le lait » ou chercher…"
+          placeholder="Rechercher un produit…"
+          accessibilityLabel="Rechercher dans le foyer"
+          returnKeyType="search"
           placeholderTextColor={C.onSurfaceVariant}
           style={st.champ}
         />
-        <Pressable accessibilityLabel="Dicter à Doma" style={st.boutonRondClair}>
+        <Pressable accessibilityLabel="Ouvrir l’assistant et sa dictée" onPress={() => onAssistant()} style={st.boutonRondClair}>
           <HugeiconsIcon icon={Mic01Icon} size={18} color={C.primary} strokeWidth={1.8} />
         </Pressable>
         <Pressable onPress={onScan} accessibilityLabel="Scanner un ticket de caisse" style={st.boutonRondPlein}>
           <HugeiconsIcon icon={ReceiptTextIcon} size={18} color={C.onPrimary} strokeWidth={1.8} />
         </Pressable>
       </View>
+
+      {recherche.trim() ? <View style={{ gap: S.sm }}><Text accessibilityLiveRegion="polite" style={T.labelLg}>{resultatsRecherche.length} produit(s) trouvé(s)</Text>{resultatsRecherche.map(({ produit, lots }) => <View key={produit.id} style={{ gap: S.xs, paddingVertical: S.sm }}><Text style={T.titleSm}>{produit.nom}</Text>{lots.length ? lots.map((lot) => <Pressable key={lot.id} accessibilityRole="button" onPress={() => onOuvrirLot(lot.id)} style={{ paddingVertical: 12 }}><Text style={[T.labelLg, { color: C.primary }]}>{libelleZone(lot.zone)}{lot.quantite != null ? ` · ${libelleQuantite(lot.quantite, lot.unite)}` : ""} · {lot.niveau === "bas" ? "Il en reste peu" : "Disponible"} · Voir le lot</Text></Pressable>) : <Text style={T.labelMd}>Au catalogue, mais aucun lot disponible.</Text>}</View>)}</View> : null}
+      <Bouton texte="Demander une action à Doma" secondaire onPress={() => onAssistant()} />
 
       {/* Message d'accueil */}
       <View style={{ gap: S.xs }}>
@@ -176,7 +189,7 @@ export function AccueilScreen({
                   <HugeiconsIcon icon={ShoppingCart01Icon} size={22} color={C.primary} strokeWidth={1.6} />
                 </View>
                 <Text style={[T.bodyVariant, { color: C.onSurfaceVariant }]}>
-                  Vous n'en avez plus. L'ajouter à la liste de courses ?
+                  Vous n’en avez plus. L’ajouter à la liste de courses ?
                 </Text>
                 <View style={st.actions}>
                   <Pressable
@@ -265,7 +278,7 @@ export function AccueilScreen({
             : `${gaspillage} produit${gaspillage > 1 ? "s" : ""} jeté${gaspillage > 1 ? "s" : ""} sur les 30 derniers jours.`}
         </Text>
       </Pressable>
-    </ScrollView>
+    </FormulaireDefilant>
   );
 }
 

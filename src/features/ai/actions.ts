@@ -1,4 +1,6 @@
 import type { Db } from "../../db/driver";
+import { commande } from "../../db/transaction";
+import { actionSchema } from "../../../server/schemas";
 import {
   ajouterArticle,
   autoCompleterListe,
@@ -43,7 +45,8 @@ function niveauValide(v: unknown): Niveau | null {
  * repositories — l'IA ne manipule jamais SQL. Retourne la liste des faits
  * appliqués (pour l'affichage), vide si aucune action n'a pu être appliquée.
  */
-export async function appliquerActionsIA(
+export const appliquerActionsIA = commande(appliquerActionsInterne);
+async function appliquerActionsInterne(
   db: Db,
   foyerId: string,
   actions: ActionIA[],
@@ -56,14 +59,19 @@ export async function appliquerActionsIA(
   const liste = await listerListeOuverte(db, foyerId);
 
   const trouverProduit = (nom: string) => produits.find((p) => normaliserNom(p.nom) === normaliserNom(nom));
-  const trouverLot = (nom: string) =>
-    lots.find((l) => normaliserNom(l.nom) === normaliserNom(nom)) ??
-    lots.find(
-      (l) => normaliserNom(l.nom).includes(normaliserNom(nom)) || normaliserNom(nom).includes(normaliserNom(l.nom)),
-    );
+  const trouverLot = (nom: string, id?: unknown) => {
+    const candidats = lots.filter((l) => id ? l.id === id : normaliserNom(l.nom) === normaliserNom(nom));
+    if (candidats.length > 1) throw new Error(`Plusieurs lots de ${nom}. Précisez le lot depuis le stock.`);
+    if (candidats.length === 0) throw new Error(`Aucun lot disponible pour ${nom}.`);
+    return candidats[0];
+  };
 
-  for (const action of actions) {
-    const p = action.params ?? {};
+  for (const brute of actions) {
+    produits.splice(0, produits.length, ...await listProduits(db, foyerId));
+    lots.splice(0, lots.length, ...await listerStockActif(db, foyerId));
+    liste.splice(0, liste.length, ...await listerListeOuverte(db, foyerId));
+    const action = actionSchema.parse(brute);
+    const p: Record<string, unknown> = action.params;
     const nom = texte(p.produit) || texte(p.produit_ou_libelle);
     switch (action.outil) {
       case "ajouter_stock": {
@@ -85,7 +93,7 @@ export async function appliquerActionsIA(
       }
       case "changer_niveau": {
         const niveau = niveauValide(p.niveau);
-        const lot = nom ? trouverLot(nom) : undefined;
+        const lot = nom ? trouverLot(nom, p.stock_item_id) : undefined;
         if (niveau && lot) {
           await changerNiveau(db, lot.id, niveau);
           faits.push(`${lot.nom} → « ${LIBELLE_NIVEAU[niveau]} »`);
@@ -93,7 +101,7 @@ export async function appliquerActionsIA(
         break;
       }
       case "retirer_stock": {
-        const lot = nom ? trouverLot(nom) : undefined;
+        const lot = nom ? trouverLot(nom, p.stock_item_id) : undefined;
         if (lot) {
           const raison = p.raison === "jete" ? "jete" : "consomme";
           await retirer(db, lot.id, raison);
@@ -103,7 +111,7 @@ export async function appliquerActionsIA(
       }
       case "transferer": {
         const zoneVers = zoneValide(p.zone_vers);
-        const lot = nom ? trouverLot(nom) : undefined;
+        const lot = nom ? trouverLot(nom, p.stock_item_id) : undefined;
         if (lot && zoneVers) {
           await transferer(db, lot.id, zoneVers);
           faits.push(`${lot.nom} transféré vers ${libelleZone(zoneVers).toLowerCase()}`);

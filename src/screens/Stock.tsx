@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import { router } from "expo-router";
+import { FormulaireDefilant } from "../ui/clavier";
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +17,8 @@ import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import TipsIcon from "@hugeicons/core-free-icons/TipsIcon";
 
 import type { Niveau, StockActif, Zone } from "../db/types";
+import { filtrerStock, type VueStock } from "../db/rules/recherche";
+import { Champ } from "../ui/formulaires";
 import { useDictee } from "../features/voice/useDictee";
 import { Chip, ChipAction } from "../ui/composants";
 import { C, F, R, S, T } from "../ui/theme";
@@ -23,7 +26,9 @@ import { echeanceConsommation, joursAvant, libelleQuantite, libelleZone } from "
 
 interface Props {
   stock: StockActif[];
-  zoneInitiale?: Zone | null;
+  premiereAction?: string;
+  vue: VueStock;
+  onVueChange: (vue: VueStock) => void;
   onCycler: (item: StockActif) => void;
   onPhotoTicket: () => void;
   onAjouter: (nom: string, zone: Zone) => Promise<void>;
@@ -42,20 +47,19 @@ const NIVEAUX: Record<Niveau, { label: string; couleur: string; fond: string }> 
   epuise: { label: "Plus rien", couleur: C.onSurfaceVariant, fond: C.surfaceContainer },
 };
 
-export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAjouter, onDicter }: Props) {
-  const [zone, setZone] = useState<Zone>(zoneInitiale ?? "frigo");
+export function StockScreen({ premiereAction, stock, vue, onVueChange, onCycler, onPhotoTicket, onAjouter, onDicter }: Props) {
+  const soumissionRef = useRef(false);
+  const { zone, recherche, filtre } = vue;
+  const setZone = (zone: Zone) => onVueChange({ ...vue, zone });
   const [info, setInfo] = useState<string | null>(null);
-  const [ajoutOuvert, setAjoutOuvert] = useState(false);
+  const [ajoutOuvert, setAjoutOuvert] = useState(premiereAction === "manuel");
   const [nomAjout, setNomAjout] = useState("");
   const [zoneAjout, setZoneAjout] = useState<Zone>("frigo");
-  const [dicteeOuverte, setDicteeOuverte] = useState(false);
-  const [phrase, setPhrase] = useState("");
+  const [dicteeOuverte, setDicteeOuverte] = useState(premiereAction === "dictee");
   const [dicteeEnCours, setDicteeEnCours] = useState(false);
   const dictee = useDictee("fr-FR");
-
-  useEffect(() => {
-    if (dictee.texte) setPhrase(dictee.texte);
-  }, [dictee.texte]);
+  const phrase = dictee.texte;
+  const setPhrase = dictee.definirTexte;
 
   const basculerDictee = () => {
     if (dictee.enEcoute) {
@@ -73,17 +77,15 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
     setDicteeOuverte(false);
   };
 
-  useEffect(() => {
-    if (zoneInitiale) setZone(zoneInitiale);
-  }, [zoneInitiale]);
 
   const compter = (z: Zone) => stock.filter((s) => s.zone === z).length;
-  const items = stock.filter((s) => s.zone === zone);
+  const items = filtrerStock(stock.filter((s) => s.zone === zone), recherche, filtre);
   const zoneCourante = ZONES.find((z) => z.cle === zone)!;
 
   const soumettreDictee = async () => {
     const texte = phrase.trim();
-    if (!texte || dicteeEnCours) return;
+    if (!texte || soumissionRef.current) return;
+    soumissionRef.current = true;
     if (dictee.enEcoute) dictee.arreter();
     setDicteeEnCours(true);
     try {
@@ -92,7 +94,10 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
       dictee.reinitialiser();
       setPhrase("");
       setDicteeOuverte(false);
+    } catch (e) {
+      setInfo(e instanceof Error ? e.message : "Dictée impossible. Votre saisie est conservée.");
     } finally {
+      soumissionRef.current = false;
       setDicteeEnCours(false);
     }
   };
@@ -100,15 +105,25 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
   const soumettreAjout = async () => {
     const nom = nomAjout.trim();
     if (!nom) return;
-    await onAjouter(nom, zoneAjout);
-    setNomAjout("");
-    setAjoutOuvert(false);
-    setZone(zoneAjout);
-    setInfo(`${nom} ajouté au stock.`);
+    if (soumissionRef.current) return;
+    soumissionRef.current = true;
+    setDicteeEnCours(true);
+    try {
+      await onAjouter(nom, zoneAjout);
+      setNomAjout("");
+      setAjoutOuvert(false);
+      setZone(zoneAjout);
+      setInfo(`${nom} ajouté au stock.`);
+    } catch (e) {
+      setInfo(e instanceof Error ? e.message : "Ajout impossible. Réessayez.");
+    } finally {
+      soumissionRef.current = false;
+      setDicteeEnCours(false);
+    }
   };
 
   return (
-    <ScrollView contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false}>
+    <FormulaireDefilant contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false}>
       {/* En-tête + saisie rapide */}
       <View style={{ gap: S.md }}>
         <View style={st.ligneTitre}>
@@ -139,6 +154,8 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
           />
         </View>
 
+        <Champ label="Rechercher dans le stock" value={recherche} onChangeText={(recherche) => onVueChange({ ...vue, recherche })} returnKeyType="search" />
+        <View style={st.chips}>{([ ["tous", "Tous"], ["ouverts", "Ouverts"], ["bientot", "Échéance proche"] ] as const).map(([cle, label]) => <Chip key={cle} label={label} actif={filtre === cle} onPress={() => onVueChange({ ...vue, filtre: cle })} />)}</View>
         {info ? (
           <Pressable onPress={() => setInfo(null)} style={st.info}>
             <Text style={[T.labelLg, { color: C.primary }]}>{info}</Text>
@@ -151,6 +168,8 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
             <TextInput
               value={nomAjout}
               onChangeText={setNomAjout}
+              returnKeyType="done"
+              onSubmitEditing={() => void soumettreAjout()}
               placeholder="Nom de l'article (ex. Lait demi-écrémé)"
               placeholderTextColor={C.onSurfaceVariant}
               style={st.champ}
@@ -167,7 +186,7 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
               ))}
             </View>
             <View style={{ flexDirection: "row", gap: S.sm }}>
-              <Pressable style={[st.boutonPrincipal, { flex: 1 }]} onPress={soumettreAjout}>
+              <Pressable accessibilityRole="button" disabled={dicteeEnCours} style={[st.boutonPrincipal, { flex: 1 }, dicteeEnCours && { opacity: 0.5 }]} onPress={() => void soumettreAjout()}>
                 <Text style={[T.labelLg, { color: C.onPrimary }]}>Mettre au stock</Text>
               </Pressable>
               <Pressable style={st.boutonSecondaire} onPress={() => setAjoutOuvert(false)}>
@@ -248,7 +267,7 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
         <HugeiconsIcon icon={TipsIcon} size={20} color={C.primary} strokeWidth={1.8} />
         <Text style={[T.bodyVariant, { flex: 1, color: C.onSurfaceVariant }]}>
           <Text style={[T.titleSm, { color: C.onSurface }]}>Astuce rangement : </Text>
-          gardez la coriandre et le persil dans un verre d'eau au frigo pour qu'ils tiennent plus longtemps.
+          gardez la coriandre et le persil dans un verre d’eau au frigo pour qu’ils tiennent plus longtemps.
         </Text>
       </View>
 
@@ -261,7 +280,7 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
 
         <View style={st.liste}>
           {items.length === 0 ? (
-            <Text style={[T.bodyVariant, { padding: S.lg }]}>Aucun article dans cette zone.</Text>
+            <View style={{ padding: S.lg, gap: S.sm }}><Text style={T.bodyVariant}>{recherche.trim() || filtre !== "tous" ? "Aucun résultat avec cette recherche et ces filtres dans cette zone." : "Aucun article dans cette zone."}</Text>{recherche.trim() || filtre !== "tous" ? <Pressable accessibilityRole="button" onPress={() => onVueChange({ ...vue, recherche: "", filtre: "tous" })} style={{ paddingVertical: 12 }}><Text style={[T.labelLg, { color: C.primary }]}>Effacer la recherche et les filtres</Text></Pressable> : null}</View>
           ) : (
             items.map((item, index) => {
               const niveau = NIVEAUX[item.niveau];
@@ -270,10 +289,10 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
                   key={item.id}
                   style={[st.ligne, index > 0 && { borderTopWidth: 1, borderTopColor: C.outlineVariant }]}
                 >
-                  <View style={{ flex: 1, gap: S.xs }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Détails de ${item.nom}`} onPress={() => router.push({ pathname: "/produit", params: { id: item.id } })} style={{ flex: 1, gap: S.xs, paddingVertical: 8 }}>
                     <Text style={T.titleSm}>{item.nom}</Text>
                     <SousTitreStock item={item} />
-                  </View>
+                  </Pressable>
                   <Pressable
                     onPress={() => onCycler(item)}
                     accessibilityRole="button"
@@ -288,7 +307,7 @@ export function StockScreen({ stock, zoneInitiale, onCycler, onPhotoTicket, onAj
           )}
         </View>
       </View>
-    </ScrollView>
+    </FormulaireDefilant>
   );
 }
 
@@ -296,10 +315,11 @@ function SousTitreStock({ item }: { item: StockActif }) {
   if (item.zone !== "congelateur" && item.date_peremption_estimee && joursAvant(item.date_peremption_estimee) <= 2) {
     return (
       <Text style={[T.labelMd, { color: C.secondary }]}>
-        {echeanceConsommation(item.date_peremption_estimee)}
+        {echeanceConsommation(item.date_peremption_estimee)}{item.date_peremption_connue === item.date_peremption_estimee ? " · emballage" : " · estimation"}
       </Text>
     );
   }
+  if (item.zone === "congelateur" && item.date_congelation) return <Text style={T.labelMd}>Congelé le {new Date(item.date_congelation).toLocaleDateString("fr-FR")}</Text>;
   if (item.date_ouverture) {
     const jours = Math.max(0, -joursAvant(item.date_ouverture));
     return <Text style={[T.labelMd, { color: C.secondary }]}>Ouvert il y a {jours} jour{jours > 1 ? "s" : ""}</Text>;

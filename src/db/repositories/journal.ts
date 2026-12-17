@@ -1,4 +1,5 @@
 import type { Db } from "../driver";
+import { commande } from "../transaction";
 import { newId } from "../../lib/uuid";
 
 export type FonctionIA = "ticket" | "dictee" | "assistant";
@@ -14,7 +15,8 @@ export interface EntreeJournalIA {
 }
 
 /** Journal IA (brief §7) : réponse brute du modèle + corrections faites à la validation. */
-export async function journaliserReponseIA(
+export const journaliserReponseIA = commande(journaliserReponseIAInterne);
+async function journaliserReponseIAInterne(
   db: Db,
   foyerId: string,
   fonction: FonctionIA,
@@ -29,7 +31,8 @@ export async function journaliserReponseIA(
   return id;
 }
 
-export async function enregistrerCorrectionsIA(db: Db, journalId: string, corrections: unknown): Promise<void> {
+export const enregistrerCorrectionsIA = commande(enregistrerCorrectionsIAInterne);
+async function enregistrerCorrectionsIAInterne(db: Db, journalId: string, corrections: unknown): Promise<void> {
   await db.runAsync("UPDATE journal_ia SET corrections = ? WHERE id = ?", [JSON.stringify(corrections), journalId]);
 }
 

@@ -2,9 +2,10 @@ import type { ActionIA } from "./schemas";
 
 /** Applique la règle de confirmation du brief (§8) côté serveur. */
 export function normaliserActions(actions: ActionIA[]): ActionIA[] {
+  const transfertsMultiples = actions.filter((a) => a.outil === "transferer").length > 1;
   return actions.map((action) => {
-    const supprime = ["retirer_stock", "retirer_liste", "transferer"].includes(action.outil);
-    const jete = action.params?.raison === "jete";
+    const supprime = ["retirer_stock", "retirer_liste"].includes(action.outil) || (action.outil === "transferer" && transfertsMultiples);
+    const jete = action.outil === "retirer_stock" && action.params.raison === "jete";
     const confirmee = supprime || jete || action.confirmation_requise === true;
     return { ...action, confirmation_requise: confirmee };
   });

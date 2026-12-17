@@ -6,17 +6,26 @@
  * Aucune clé d'API IA dans l'app : seul le jeton utilisateur Supabase circule.
  */
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from "../auth/supabase";
+import { reponseTicketSchema, reponseAssistantSchema, reponseDicteeSchema } from "../../../server/schemas";
+import { normaliserActions } from "../../../server/actions";
+import type { ActionIA } from "../../../server/schemas";
+import type { ZodType } from "zod";
+
+function validerReponse<T>(schema: ZodType<T>, brut: unknown): T {
+  const resultat = schema.safeParse(brut);
+  if (!resultat.success) throw new Error("La réponse de l’assistant est invalide. Rien n’a été modifié ; réessayez ou utilisez la saisie manuelle.");
+  return resultat.data;
+}
+function erreurHttp(statut: number): Error {
+  return new Error(statut === 401 ? "Session expirée. Reconnectez-vous dans les paramètres." : statut === 429 ? "Quota IA du jour atteint. Continuez manuellement et réessayez demain." : statut === 403 ? "Accès à l’assistant refusé pour cette session." : "L’assistant est momentanément indisponible. Réessayez plus tard.");
+}
 
 export const IA_URL = (process.env.EXPO_PUBLIC_AI_URL ?? "http://localhost:8787").replace(/\/$/, "");
 
 export type ZoneIA = "frigo" | "congelateur" | "placard";
 export type NiveauIA = "ok" | "bas" | "epuise";
 
-export interface ActionIA {
-  outil: string;
-  params: Record<string, unknown>;
-  confirmation_requise?: boolean;
-}
+export type { ActionIA } from "../../../server/schemas";
 
 export interface ArticleTicketIA {
   libelle_ticket?: string;
@@ -29,6 +38,10 @@ export interface ArticleTicketIA {
   note?: string | null;
   portions_suggerees?: number | null;
   confiance?: number;
+  duree_vie_frigo_j?: number | null;
+  duree_vie_congelateur_j?: number | null;
+  duree_vie_placard_j?: number | null;
+  duree_vie_ouvert_j?: number | null;
 }
 
 export interface ReponseTicketIA {
@@ -38,7 +51,8 @@ export interface ReponseTicketIA {
 }
 
 export interface ContexteIA {
-  stock: { nom: string; zone: string; niveau: string; quantite?: number | null; unite?: string | null }[];
+  stock: { id?: string; nom: string; zone: string; niveau: string; quantite?: number | null; unite?: string | null }[];
+  parametres?: { localisation: string; devise: string };
   liste: { libelle: string; magasin?: string | null; rayon?: string | null }[];
   produits_connus: string[];
 }
@@ -79,8 +93,12 @@ async function appelSupabase<T>(fonction: string, corps: unknown | undefined, ti
       signal: controleur.signal,
     });
     const data = (await reponse.json().catch(() => ({}))) as T & { error?: string };
-    if (!reponse.ok) throw new Error(data?.error ?? `Erreur IA ${reponse.status}`);
+    if (!reponse.ok) throw erreurHttp(reponse.status);
     return data;
+  } catch (e) {
+    if (controleur.signal.aborted) throw new Error("Délai de réponse dépassé. Votre saisie est conservée ; réessayez.");
+    if (e instanceof TypeError) throw new Error("Connexion impossible. Vérifiez Internet ; le stock et les courses restent disponibles hors ligne.");
+    throw e;
   } finally {
     clearTimeout(minuteur);
   }
@@ -98,14 +116,19 @@ async function appelLocal<T>(chemin: string, corps: unknown, timeoutMs: number):
       signal: controleur.signal,
     });
     const data = (await reponse.json()) as T & { error?: string };
-    if (!reponse.ok) throw new Error(data?.error ?? `Erreur IA ${reponse.status}`);
+    if (!reponse.ok) throw erreurHttp(reponse.status);
     return data;
+  } catch (e) {
+    if (controleur.signal.aborted) throw new Error("Délai de réponse dépassé. Votre saisie est conservée ; réessayez.");
+    if (e instanceof TypeError) throw new Error("Connexion impossible. Vérifiez Internet ; le stock et les courses restent disponibles hors ligne.");
+    throw e;
   } finally {
     clearTimeout(minuteur);
   }
 }
 
 async function postIA<T>(fonction: string, cheminLocal: string, corps: unknown, timeoutMs = 45000): Promise<T> {
+  if (!supabase && !__DEV__) throw new Error("L’assistant nécessite une configuration Supabase authentifiée.");
   return supabase ? appelSupabase<T>(fonction, corps, timeoutMs) : appelLocal<T>(cheminLocal, corps, timeoutMs);
 }
 
@@ -128,22 +151,22 @@ export async function santeIA(): Promise<{ ok: boolean; modele: string; cleConfi
   }
 }
 
-export function analyserTicket(texte: string, produitsConnus: string[]): Promise<ReponseTicketIA> {
-  return postIA<ReponseTicketIA>("analyser-ticket", "/api/analyser-ticket", { texte, produits_connus: produitsConnus });
+export async function analyserTicket(texte: string, produitsConnus: string[], parametres?: { localisation: string; devise: string; magasin?: "supermarche" | "marche" }): Promise<ReponseTicketIA> {
+  return validerReponse(reponseTicketSchema, await postIA<unknown>("analyser-ticket", "/api/analyser-ticket", { texte, produits_connus: produitsConnus, ...parametres }));
 }
 
-export function interpreterDictee(texte: string, produitsConnus: string[], contexte?: ContexteIA): Promise<ReponseDicteeIA> {
-  return postIA<ReponseDicteeIA>("interpreter-dictee", "/api/interpreter-dictee", {
-    texte,
-    produits_connus: produitsConnus,
-    contexte,
-  });
+export async function interpreterDictee(texte: string, produitsConnus: string[], contexte?: ContexteIA): Promise<ReponseDicteeIA> {
+  const reponse = validerReponse(reponseDicteeSchema, await postIA<unknown>("interpreter-dictee", "/api/interpreter-dictee", {
+    texte, produits_connus: produitsConnus, contexte,
+  }));
+  return { ...reponse, actions: normaliserActions(reponse.actions) };
 }
 
-export function demanderAssistant(
+export async function demanderAssistant(
   message: string,
   historique: MessageIA[],
   contexte: ContexteIA,
 ): Promise<ReponseAssistantIA> {
-  return postIA<ReponseAssistantIA>("assistant", "/api/assistant", { message, historique, contexte });
+  const reponse = validerReponse(reponseAssistantSchema, await postIA<unknown>("assistant", "/api/assistant", { message, historique, contexte }));
+  return { ...reponse, actions: normaliserActions(reponse.actions) };
 }

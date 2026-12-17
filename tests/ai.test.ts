@@ -42,7 +42,18 @@ describe("schémas du moteur IA", () => {
     ].map((a) => actionSchema.parse(a));
 
     const normalisees = normaliserActions(actions);
-    expect(normalisees.map((a) => a.confirmation_requise)).toEqual([false, false, true, true, false]);
+    expect(normalisees.map((a) => a.confirmation_requise)).toEqual([false, false, true, false, false]);
+  });
+
+  it("rejette des paramètres incohérents avant toute exécution", () => {
+    expect(actionSchema.safeParse({ outil: "ajouter_stock", params: { produit: "Lait", zone: "frigo", quantite: -1 } }).success).toBe(false);
+    expect(actionSchema.safeParse({ outil: "transferer", params: { produit: "Lait", zone_vers: "grenier" } }).success).toBe(false);
+    expect(actionSchema.safeParse({ outil: "retirer_stock", params: {} }).success).toBe(false);
+  });
+
+  it("confirme les transferts multiples même si le modèle ne le demande pas", () => {
+    const actions = ["Poulet", "Poisson"].map((produit) => actionSchema.parse({ outil: "transferer", params: { produit, zone_vers: "congelateur" }, confirmation_requise: false }));
+    expect(normaliserActions(actions).every((a) => a.confirmation_requise)).toBe(true);
   });
 
   it("valide une réponse d'assistant avec actions", () => {

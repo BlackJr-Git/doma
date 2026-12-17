@@ -9,7 +9,9 @@ import { z } from "npm:zod@4.6.7";
 const schemaTicket = z.object({
   texte: z.string().min(10, "Le texte du ticket est trop court"),
   produits_connus: z.array(z.string()).optional().default([]),
-  localisation: z.string().optional().default("RDC"),
+  localisation: z.string().max(100).optional().default("RDC"),
+  devise: z.string().regex(/^[A-Z]{3}$/).optional().default("CDF"),
+  magasin: z.enum(["supermarche", "marche"]).optional().default("supermarche"),
 });
 
 Deno.serve(async (req) => {
@@ -27,6 +29,8 @@ Deno.serve(async (req) => {
           ticket: body.texte,
           produits_connus: body.produits_connus,
           localisation: body.localisation,
+          devise: body.devise,
+          magasin: body.magasin,
         }),
       },
     ]);

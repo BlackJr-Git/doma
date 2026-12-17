@@ -137,13 +137,13 @@ describe("interactions ajoutées : liste, fond, fusion, journal, gaspillage", ()
     const stock = await listerStockActif(db, foyerId);
     expect(stock).toHaveLength(1);
     expect(stock[0].id).toBe(lot.id);
-    expect(stock[0].quantite).toBe(3);
+    expect(stock[0].quantite).toBe(1);
 
     const entrees = await db.getAllAsync<{ source: string }>(
       "SELECT source FROM mouvements_stock WHERE produit_id = ? AND type = 'entree' ORDER BY rowid",
       [lait],
     );
-    expect(entrees.map((e) => e.source)).toEqual(["liste", "ticket"]);
+    expect(entrees.map((e) => e.source)).toEqual(["liste"]);
   });
 
   it("sans fusion demandée, le ticket crée bien un second lot", async () => {

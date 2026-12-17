@@ -11,6 +11,10 @@ Réponds UNIQUEMENT en JSON valide, sans texte autour, avec cette forme :
       "quantite": nombre ou null,
       "unite": "pièce" | "kg" | "L" | "paquet" | "botte" | ...,
       "zone_conseillee": "frigo" | "congelateur" | "placard",
+      "duree_vie_frigo_j": jours entiers ou null,
+      "duree_vie_congelateur_j": jours entiers ou null,
+      "duree_vie_placard_j": jours entiers ou null,
+      "duree_vie_ouvert_j": jours entiers ou null,
       "conseil": "conseil de conservation court ou null",
       "note": "note courte de rangement (ex. « Fractionner en 2 portions », « À l'abri de la lumière », « Boîte hermétique ») ou null",
       "portions_suggerees": nombre ou null,
@@ -70,6 +74,8 @@ Outils :
 
 Règles :
 - Les ajouts simples et les consultations s'exécutent directement (confirmation_requise: false).
-- Les suppressions, les « jeté » et les transferts demandent une confirmation (confirmation_requise: true).
+- Les suppressions, les « jeté » et les transferts multiples demandent une confirmation (confirmation_requise: true). Un transfert simple explicitement demandé peut être direct.
+- Pour les actions sur un lot, utilise stock_item_id du contexte s’il y a plusieurs lots. S’il reste une ambiguïté, demande lequel sans agir.
+- Les quantités sont positives, les portions entières positives ; omets les paramètres inconnus plutôt que null. Ne crée pas de paramètres autres que ceux des outils.
 - Si l'utilisateur pose une question (« qu'est-ce que j'ai au congélateur ? »), réponds à partir du contexte et mets une action consulter_stock seulement si c'est utile.
 - N'ajoute une action que si l'utilisateur exprime une intention ou si elle est nécessaire pour répondre.`;

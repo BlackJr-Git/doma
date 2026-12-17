@@ -32,7 +32,7 @@ describe("validation d'un ticket (écriture réelle)", () => {
 
     const nb = await validerTicket(db, foyerId, [
       { id: "1", nom: "lait", quantite: 2, unite: "L", zoneSuggeree: "frigo" },
-      { id: "2", nom: "Escalopes de dinde", quantite: 0.5, unite: "kg", zoneSuggeree: "congelateur", portions: 2 },
+      { id: "2", nom: "Escalopes de dinde", quantite: 0.5, unite: "kg", zoneSuggeree: "congelateur", portions: 2, produit: { dureeCongelateurJ: 180 } },
     ]);
 
     expect(nb).toBe(2);
@@ -80,7 +80,7 @@ describe("validation d'un ticket (écriture réelle)", () => {
     expect(stock).toHaveLength(1);
     expect(stock[0].nom).toBe("Poulet fermier");
     const produit = (await listProduits(db, foyerId)).find((p) => p.nom === "Poulet fermier");
-    expect(produit?.duree_vie_congelateur_j).toBe(180);
+    expect(produit?.duree_vie_congelateur_j).toBeNull();
     expect(produit?.zone_conseillee).toBe("congelateur");
   });
 });

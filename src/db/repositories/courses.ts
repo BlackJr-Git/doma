@@ -1,8 +1,9 @@
 import type { Db } from "../driver";
+import { commande } from "../transaction";
 import type { ListeCourse, Niveau, Produit, RaisonListe, Zone } from "../types";
 import { newId } from "../../lib/uuid";
 import { iso } from "../rules/peremption";
-import { upsertProduit } from "./produits";
+import { normaliserNom, upsertProduit } from "./produits";
 import { entrerLot, getStockItem } from "./stock";
 
 export interface ArticleInput {
@@ -31,12 +32,15 @@ export interface ListerListeFond {
   nom: string;
   declencheur: "bas" | "epuise";
   sur_liste: number;
+  quantite_habituelle?: number | null;
+  unite?: string | null;
+  magasin_prefere?: "supermarche" | "marche" | null;
 }
 
 /** Produits de la liste de fond, avec présence actuelle dans la liste ouverte. */
 export async function listerListeFond(db: Db, foyerId: string): Promise<ListerListeFond[]> {
   return db.getAllAsync<ListerListeFond>(
-    `SELECT f.id, f.produit_id, p.nom, f.declencheur,
+    `SELECT f.id, f.produit_id, p.nom, f.declencheur, f.quantite_habituelle, f.unite, p.magasin_prefere,
        EXISTS(
          SELECT 1 FROM liste_courses l
          WHERE l.foyer_id = f.foyer_id AND l.produit_id = f.produit_id
@@ -51,7 +55,8 @@ export async function listerListeFond(db: Db, foyerId: string): Promise<ListerLi
 }
 
 /** Retire de la liste ouverte les produits déjà rangés via un ticket (sans recréer de lot). */
-export async function marquerAcheteApresTicket(
+export const marquerAcheteApresTicket = commande(marquerAcheteApresTicketInterne);
+async function marquerAcheteApresTicketInterne(
   db: Db,
   foyerId: string,
   produitId: string,
@@ -65,7 +70,17 @@ export async function marquerAcheteApresTicket(
   );
 }
 
-export async function ajouterArticle(db: Db, input: ArticleInput): Promise<string> {
+export const ajouterArticle = commande(ajouterArticleInterne);
+async function ajouterArticleInterne(db: Db, input: ArticleInput): Promise<string> {
+  const nom = input.libelleLibre?.trim();
+  if (!input.produitId && !nom) throw new Error("Indiquez le nom de l’article.");
+  if (nom) {
+    const connu = await db.getFirstAsync<{ id: string }>("SELECT id FROM produits WHERE foyer_id = ? AND nom_normalise = ? AND deleted_at IS NULL", [input.foyerId, normaliserNom(nom)]);
+    if (connu) input = { ...input, produitId: connu.id };
+  }
+  const ouvertes = await listerListeOuverte(db, input.foyerId);
+  const doublon = ouvertes.find((l) => (input.produitId && l.produit_id === input.produitId) || (nom && normaliserNom(l.libelle) === normaliserNom(nom)));
+  if (doublon) return doublon.id;
   if (input.produitId) {
     const deja = await db.getFirstAsync<{ id: string }>(
       "SELECT id FROM liste_courses WHERE foyer_id = ? AND produit_id = ? AND coche = 0 AND deleted_at IS NULL",
@@ -105,7 +120,8 @@ const DUREES_LIBRE: Record<Zone, { dureeFrigoJ?: number; dureeCongelateurJ?: num
  * Pour un article libre (sans produit), `options.zoneLibre` choisit la zone
  * de rangement : le produit est créé au catalogue et rattaché à l'article.
  */
-export async function cocherArticle(
+export const cocherArticle = commande(cocherArticleInterne);
+async function cocherArticleInterne(
   db: Db,
   itemId: string,
   maintenant: Date = new Date(),
@@ -156,6 +172,7 @@ export async function cocherArticle(
   );
 
   if (lotId) {
+    await db.runAsync("UPDATE stock_items SET liste_course_id = ? WHERE id = ?", [itemId, lotId]);
     await db.runAsync(
       `INSERT OR REPLACE INTO parametres (foyer_id, cle, valeur, updated_at) VALUES (?, ?, ?, ?)`,
       [item.foyer_id, `liste_lot:${itemId}`, lotId, maintenantIso],
@@ -169,7 +186,8 @@ export type ResultatDecochage = "lot_annule" | "lot_conserve" | "aucun";
  * Décochage : annule le lot créé au cochage s'il n'a pas été modifié depuis
  * (même updated_at que created_at). Retourne ce qui a été fait au lot.
  */
-export async function decocherArticle(db: Db, itemId: string): Promise<ResultatDecochage> {
+export const decocherArticle = commande(decocherArticleInterne);
+async function decocherArticleInterne(db: Db, itemId: string): Promise<ResultatDecochage> {
   const item = await db.getFirstAsync<ListeCourse>("SELECT * FROM liste_courses WHERE id = ?", [itemId]);
   if (!item || item.coche === 0) return "aucun";
 
@@ -182,7 +200,7 @@ export async function decocherArticle(db: Db, itemId: string): Promise<ResultatD
   let resultat: ResultatDecochage = "aucun";
   if (param) {
     const lot = await getStockItem(db, param.valeur);
-    if (lot && lot.statut === "actif" && lot.updated_at === lot.created_at) {
+    if (lot && lot.statut === "actif" && (lot.revision ?? 0) === 0 && lot.updated_at === lot.created_at) {
       await db.runAsync("UPDATE stock_items SET deleted_at = ?, updated_at = ? WHERE id = ?", [
         iso(new Date()),
         iso(new Date()),
@@ -218,14 +236,14 @@ export async function listerCochesRecents(
      LEFT JOIN rayons r ON r.id = p.rayon_id
      WHERE l.foyer_id = ? AND l.coche = 1 AND l.deleted_at IS NULL
        AND l.date_coche IS NOT NULL AND l.date_coche >= ?
-     ORDER BY l.date_coche DESC
-     LIMIT 10`,
+     ORDER BY l.date_coche DESC`,
     [foyerId, depuis],
   );
 }
 
 /** Retire un article de la liste ouverte (suppression douce). */
-export async function retirerArticle(db: Db, itemId: string): Promise<void> {
+export const retirerArticle = commande(retirerArticleInterne);
+async function retirerArticleInterne(db: Db, itemId: string): Promise<void> {
   const maintenant = iso(new Date());
   await db.runAsync("UPDATE liste_courses SET deleted_at = ?, updated_at = ? WHERE id = ?", [
     maintenant,
@@ -248,7 +266,8 @@ export async function niveauEffectif(db: Db, produitId: string): Promise<Niveau>
   return "epuise";
 }
 
-export async function ajouterListeFond(
+export const ajouterListeFond = commande(ajouterListeFondInterne);
+async function ajouterListeFondInterne(
   db: Db,
   foyerId: string,
   produitId: string,
@@ -269,7 +288,8 @@ export async function ajouterListeFond(
 }
 
 /** Retire un produit de la liste de fond (suppression douce). */
-export async function retirerListeFond(db: Db, fondId: string): Promise<void> {
+export const retirerListeFond = commande(retirerListeFondInterne);
+async function retirerListeFondInterne(db: Db, fondId: string): Promise<void> {
   const maintenant = iso(new Date());
   await db.runAsync("UPDATE liste_fond SET actif = 0, deleted_at = ?, updated_at = ? WHERE id = ?", [
     maintenant,
@@ -278,7 +298,8 @@ export async function retirerListeFond(db: Db, fondId: string): Promise<void> {
   ]);
 }
 
-export async function changerDeclencheurFond(db: Db, fondId: string, declencheur: "bas" | "epuise"): Promise<void> {
+export const changerDeclencheurFond = commande(changerDeclencheurFondInterne);
+async function changerDeclencheurFondInterne(db: Db, fondId: string, declencheur: "bas" | "epuise"): Promise<void> {
   await db.runAsync("UPDATE liste_fond SET declencheur = ?, updated_at = ? WHERE id = ?", [
     declencheur,
     iso(new Date()),
@@ -291,9 +312,28 @@ export async function changerDeclencheurFond(db: Db, fondId: string, declencheur
  * liste de courses quand son niveau atteint le déclencheur, sauf s'il y est
  * déjà. Jamais de doublon dans la liste ouverte.
  */
-export async function autoCompleterListe(db: Db, foyerId: string): Promise<string[]> {
-  const fond = await db.getAllAsync<{ produit_id: string; declencheur: "bas" | "epuise" }>(
-    "SELECT produit_id, declencheur FROM liste_fond WHERE foyer_id = ? AND actif = 1 AND deleted_at IS NULL",
+export interface EditionCourses { quantite: number | null; unite: string | null; magasin: "supermarche" | "marche" }
+function verifierEdition(v: EditionCourses) {
+  if (v.quantite != null && (!Number.isFinite(v.quantite) || v.quantite <= 0)) throw new Error("Indiquez une quantité positive ou laissez le champ vide.");
+  if (v.unite && v.unite.length > 50) throw new Error("L’unité est trop longue.");
+  if (v.magasin !== "supermarche" && v.magasin !== "marche") throw new Error("Magasin invalide.");
+}
+export const modifierArticleCourses = commande(async (db: Db, foyerId: string, id: string, v: EditionCourses) => {
+  verifierEdition(v);
+  const r = await db.runAsync("UPDATE liste_courses SET quantite = ?, unite = ?, magasin = ?, updated_at = ? WHERE id = ? AND foyer_id = ? AND coche = 0 AND deleted_at IS NULL", [v.quantite, v.unite?.trim() || null, v.magasin, iso(new Date()), id, foyerId]);
+  if (!r.changes) throw new Error("Cet article n’est plus ouvert. Actualisez la liste.");
+});
+export const modifierHabitudes = commande(async (db: Db, foyerId: string, id: string, v: EditionCourses) => {
+  verifierEdition(v);
+  const fond = await db.getFirstAsync<{ produit_id: string }>("SELECT produit_id FROM liste_fond WHERE id = ? AND foyer_id = ? AND deleted_at IS NULL", [id, foyerId]);
+  if (!fond) throw new Error("Indispensable introuvable.");
+  await db.runAsync("UPDATE liste_fond SET quantite_habituelle = ?, unite = ?, updated_at = ? WHERE id = ?", [v.quantite, v.unite?.trim() || null, iso(new Date()), id]);
+  await db.runAsync("UPDATE produits SET magasin_prefere = ?, updated_at = ? WHERE id = ? AND foyer_id = ?", [v.magasin, iso(new Date()), fond.produit_id, foyerId]);
+});
+export const autoCompleterListe = commande(autoCompleterListeInterne);
+async function autoCompleterListeInterne(db: Db, foyerId: string): Promise<string[]> {
+  const fond = await db.getAllAsync<{ produit_id: string; declencheur: "bas" | "epuise"; quantite_habituelle: number | null; unite: string | null; magasin_prefere: "supermarche" | "marche" | null }>(
+    "SELECT f.*, p.magasin_prefere FROM liste_fond f JOIN produits p ON p.id = f.produit_id WHERE f.foyer_id = ? AND f.actif = 1 AND f.deleted_at IS NULL AND p.deleted_at IS NULL",
     [foyerId],
   );
 
@@ -313,6 +353,9 @@ export async function autoCompleterListe(db: Db, foyerId: string): Promise<strin
       foyerId,
       produitId: f.produit_id,
       raison: f.declencheur === "epuise" ? "epuise" : "fond",
+      quantite: f.quantite_habituelle,
+      unite: f.unite,
+      magasin: f.magasin_prefere,
     });
     ajoutes.push(id);
   }

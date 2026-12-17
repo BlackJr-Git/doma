@@ -1,10 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { FormulaireDefilant } from "../ui/clavier";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -32,6 +30,7 @@ function messageErreur(message: string): string {
 
 /** Écran d'authentification (brief §5 : Auth e-mail obligatoire pour protéger les fonctions IA). */
 export function ConnexionScreen() {
+  const motDePasseRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [mode, setMode] = useState<Mode>("connexion");
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
@@ -73,8 +72,7 @@ export function ConnexionScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView contentContainerStyle={st.contenu} keyboardShouldPersistTaps="handled">
+      <FormulaireDefilant contentContainerStyle={st.contenu}>
         <View style={{ alignItems: "center", gap: S.md }}>
           <View style={st.logo}>
             <HugeiconsIcon icon={CottageIcon} size={34} color={C.onPrimary} strokeWidth={1.6} />
@@ -82,14 +80,14 @@ export function ConnexionScreen() {
           <View style={{ alignItems: "center", gap: S.xs }}>
             <Text style={T.display}>Doma</Text>
             <Text style={[T.bodyVariant, { textAlign: "center" }]}>
-              Votre maison, sans oublis. Connectez-vous pour utiliser l'assistant Doma.
+              Votre maison, sans oublis. Connectez-vous pour utiliser l’assistant Doma.
             </Text>
           </View>
         </View>
 
         {!supabaseConfigure ? (
           <Text style={[T.labelMd, { color: C.error, textAlign: "center" }]}>
-            Supabase n'est pas configuré sur ce build.
+            Supabase n’est pas configuré sur ce build.
           </Text>
         ) : null}
 
@@ -132,6 +130,8 @@ export function ConnexionScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
+              returnKeyType="next"
+              onSubmitEditing={() => motDePasseRef.current?.focus()}
               autoComplete="email"
               accessibilityLabel="Adresse e-mail"
               editable={!enCours}
@@ -141,6 +141,8 @@ export function ConnexionScreen() {
           <View style={{ gap: S.sm }}>
             <Text style={T.labelMd}>Mot de passe</Text>
             <TextInput
+              ref={motDePasseRef}
+              returnKeyType="done"
               value={motDePasse}
               onChangeText={setMotDePasse}
               placeholder="6 caractères minimum"
@@ -177,8 +179,7 @@ export function ConnexionScreen() {
         <Text style={[T.labelMd, { textAlign: "center" }]}>
           Vos données de stock et de listes restent enregistrées sur ce téléphone.
         </Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </FormulaireDefilant>
   );
 }
 

@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { FormulaireDefilant } from "../ui/clavier";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
 
 import { HugeiconsIcon } from "@hugeicons/react-native";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
@@ -8,6 +10,8 @@ import SnowflakeIcon from "@hugeicons/core-free-icons/SnowflakeIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 
 import type { Zone } from "../db/types";
+import type { EditionTicket } from "../db/repositories/brouillons";
+import { Bouton } from "../ui/formulaires";
 import type { LigneTicket } from "../features/ticket/ticket";
 import { EnteteRetour } from "../ui/composants";
 import { C, F, R, S, T } from "../ui/theme";
@@ -16,6 +20,9 @@ import { heureCourte, libelleZone } from "../ui/format";
 export type { LigneTicket };
 
 interface Props {
+  edition: EditionTicket;
+  onEdition: (edition: EditionTicket) => void;
+  onFlush: () => Promise<void>;
   lignes: LigneTicket[];
   magasin?: "supermarche" | "marche";
   onRetour: () => void;
@@ -34,14 +41,21 @@ function suffixeQuantite(ligne: LigneTicket): string {
   return ` (${ligne.quantite} ${unite})`;
 }
 
-export function ValidationTicketScreen({ lignes, magasin = "supermarche", onRetour, onValider }: Props) {
-  const [exclues, setExclues] = useState<string[]>([]);
-  const [zones, setZones] = useState<Record<string, Zone>>(() =>
-    Object.fromEntries(lignes.map((l) => [l.id, l.zoneSuggeree])),
-  );
-  const [fusionner, setFusionner] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(lignes.filter((l) => l.fusion).map((l) => [l.id, true])),
-  );
+export function ValidationTicketScreen({ edition: etatInitial, onEdition, onFlush, lignes, magasin = "supermarche", onRetour, onValider }: Props) {
+  const [edition, setEdition] = useState<string | null>(null);
+  const [conservation, setConservation] = useState(etatInitial.conservation);
+  const produitsCorriges = Object.fromEntries(Object.entries(conservation).map(([id, champs]) => [id, Object.fromEntries(Object.entries(champs).filter(([cle]) => ["categorie", "conseilConservation", "dureeFrigoJ", "dureeCongelateurJ", "dureePlacardJ", "dureeOuvertJ"].includes(cle)).map(([cle, valeur]) => [cle, cle.startsWith("duree") ? (valeur.trim() ? Number(valeur) : null) : valeur]))])) as Record<string, LigneTicket["correctionsProduit"]>;
+  const [corrections, setCorrections] = useState(etatInitial.corrections);
+  const brouillon = (l: LigneTicket) => corrections[l.id] ?? { nom: l.nom, quantite: l.quantite == null ? "" : String(l.quantite), unite: l.unite ?? "", portions: l.portions == null ? "" : String(l.portions), frigo: String(l.portionsFrigo ?? 0) };
+  const corriger = (l: LigneTicket, cle: keyof ReturnType<typeof brouillon>, valeur: string) => setCorrections((avant) => ({ ...avant, [l.id]: { ...brouillon(l), [cle]: valeur } }));
+  const [exclues, setExclues] = useState(etatInitial.exclues);
+  const [zones, setZones] = useState(etatInitial.zones);
+  const [fusionner, setFusionner] = useState(etatInitial.fusionner);
+  const [verifiees, setVerifiees] = useState(etatInitial.verifiees);
+  const lignesTriees = useMemo(() => [...lignes].sort((a, b) => (a.confiance ?? 0) - (b.confiance ?? 0)), [lignes]);
+  useEffect(() => { onEdition({ corrections, conservation, exclues, zones, fusionner, verifiees }); }, [corrections, conservation, exclues, zones, fusionner, verifiees, onEdition]);
+  useEffect(() => () => { void onFlush().catch(() => undefined); }, [onFlush]);
+  const [erreur, setErreur] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const [valide, setValide] = useState(false);
 
@@ -55,7 +69,7 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
 
   const cyclerZone = (id: string) =>
     setZones((prev) => {
-      const idx = ORDRE_ZONES.indexOf(prev[id]);
+      const idx = ORDRE_ZONES.indexOf(prev[id] ?? lignes.find((l) => l.id === id)?.zoneSuggeree ?? "frigo");
       return { ...prev, [id]: ORDRE_ZONES[(idx + 1) % ORDRE_ZONES.length] };
     });
 
@@ -68,12 +82,21 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
       await onValider(
         incluses.map((l) => ({
           ...l,
+          nom: brouillon(l).nom.trim(),
+          produit: { ...l.produit, ...produitsCorriges[l.id] },
+          correctionsProduit: produitsCorriges[l.id],
+          quantite: brouillon(l).quantite.trim() ? Number(brouillon(l).quantite.replace(",", ".")) : null,
+          unite: brouillon(l).unite.trim() || null,
+          portions: brouillon(l).portions.trim() ? Number(brouillon(l).portions) : null,
+          portionsFrigo: Number(brouillon(l).frigo || 0),
           zoneSuggeree: zones[l.id] ?? l.zoneSuggeree,
           fusion: fusionner[l.id] === false ? null : (l.fusion ?? null),
         })),
       );
       setValide(true);
-      setTimeout(onRetour, 1400);
+      onRetour();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Rangement impossible. Réessayez.");
     } finally {
       setEnvoi(false);
     }
@@ -86,11 +109,11 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
         droite={`${incluses.length} article${incluses.length > 1 ? "s" : ""}`}
         onRetour={onRetour}
       />
-      <ScrollView contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false}>
+      <FormulaireDefilant contentContainerStyle={st.contenu}>
         <View style={{ gap: S.xs }}>
           <Text style={T.display}>Ticket {magasin === "marche" ? "Marché" : "Supermarché"}</Text>
           <Text style={T.bodyVariant}>
-            Aujourd'hui, {heureCourte()} · Touchez une zone pour la modifier avant de ranger.
+            Aujourd’hui, {heureCourte()} · Touchez une zone pour la modifier avant de ranger.
           </Text>
         </View>
 
@@ -115,7 +138,7 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
           </View>
 
           <View style={st.liste}>
-            {lignes.map((ligne, index) => {
+            {lignesTriees.map((ligne, index) => {
               const inclus = !exclues.includes(ligne.id);
               const zone = zones[ligne.id] ?? ligne.zoneSuggeree;
               return (
@@ -126,13 +149,13 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
                     index > 0 && { borderTopWidth: 1, borderTopColor: C.outlineVariant },
                   ]}
                 >
-                  <Pressable
-                    onPress={() => basculer(ligne.id)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: inclus }}
-                    style={st.zoneGauche}
-                  >
-                    <View
+                  <View style={st.zoneGauche}>
+                    <Pressable
+                      onPress={() => basculer(ligne.id)}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={`Inclure ${ligne.nom}`}
+                      accessibilityState={{ checked: inclus }}
+                      hitSlop={10}
                       style={[
                         st.case,
                         inclus
@@ -143,7 +166,7 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
                       {inclus ? (
                         <HugeiconsIcon icon={Tick02Icon} size={14} color={C.onPrimary} strokeWidth={2.2} />
                       ) : null}
-                    </View>
+                    </Pressable>
                     <View style={{ flex: 1, gap: S.xs }}>
                       <Text
                         style={[
@@ -154,7 +177,21 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
                         {ligne.nom}
                         {suffixeQuantite(ligne)}
                       </Text>
+                      {ligne.confiance == null || ligne.confiance < 0.8 ? <Text style={[T.labelLg, { color: C.secondary }]}>Lecture à vérifier{ligne.confiance == null ? " · confiance inconnue" : ""}</Text> : null}
+                      {!brouillon(ligne).quantite.trim() || !brouillon(ligne).unite.trim() ? <Text style={T.labelMd}>Quantité ou unité non renseignée : l’information restera inconnue.</Text> : null}
+                      <Bouton texte={verifiees.includes(ligne.id) ? "Vérifié par vous · retirer" : "Marquer comme vérifié"} secondaire onPress={() => setVerifiees((avant) => avant.includes(ligne.id) ? avant.filter((id) => id !== ligne.id) : [...avant, ligne.id])} />
                       {ligne.note ? <Text style={T.labelMd}>{ligne.note}</Text> : null}
+                      <Pressable accessibilityRole="button" onPress={() => setEdition(edition === ligne.id ? null : ligne.id)} style={{ paddingVertical: 10 }}><Text style={[T.labelLg, { color: C.primary }]}>Corriger / répartir les portions</Text></Pressable>
+                      {edition === ligne.id ? <View style={{ gap: 10 }}>
+                        {([ ["nom", "Nom"], ["quantite", "Quantité totale (facultative)"], ["unite", "Unité"], ["portions", "Nombre total de portions"], ["frigo", "Portions au frigo (reste congelé)"] ] as const).map(([cle, label]) => <View key={cle}>
+                          <Text style={T.labelMd}>{label}</Text><TextInput accessibilityLabel={`${label} : ${ligne.nom}`} value={brouillon(ligne)[cle]} onChangeText={(v) => corriger(ligne, cle, v)} keyboardType={cle === "quantite" ? "decimal-pad" : cle === "frigo" || cle === "portions" ? "number-pad" : "default"} style={{ fontSize: 16, padding: 10, borderWidth: 1, borderColor: C.outline, color: C.onSurface, borderRadius: 8 }} />
+                        </View>)}
+                        {([ ["categorie", "Catégorie"], ["conseilConservation", "Conseil de conservation"], ["dureeFrigoJ", "Jours au frigo"], ["dureeCongelateurJ", "Jours au congélateur"], ["dureePlacardJ", "Jours au placard"], ["dureeOuvertJ", "Jours après ouverture"] ] as const).map(([cle, label]) => {
+                          const modifie = conservation[ligne.id];
+                          const valeur = modifie?.[cle] !== undefined ? modifie[cle] : ligne.produit?.[cle];
+                          return <View key={cle}><Text style={T.labelMd}>{label} (facultatif)</Text><TextInput accessibilityLabel={`${label} : ${ligne.nom}`} value={valeur == null ? "" : String(valeur)} keyboardType={cle.startsWith("duree") ? "number-pad" : "default"} onChangeText={(v) => setConservation((avant) => ({ ...avant, [ligne.id]: { ...avant[ligne.id], [cle]: v } }))} style={{ fontSize: 16, padding: 10, borderWidth: 1, borderColor: C.outline, color: C.onSurface, borderRadius: 8 }} /></View>;
+                        })}
+                      </View> : null}
                       {ligne.fusion ? (
                         <Pressable
                           onPress={() =>
@@ -178,7 +215,7 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
                         </Pressable>
                       ) : null}
                     </View>
-                  </Pressable>
+                  </View>
                   <Pressable
                     onPress={() => cyclerZone(ligne.id)}
                     accessibilityLabel={`Zone : ${libelleZone(zone)}`}
@@ -191,10 +228,13 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
             })}
           </View>
         </View>
-      </ScrollView>
+      </FormulaireDefilant>
 
       {/* Barre de validation collante */}
-      <View style={st.pied}>
+      <KeyboardStickyView offset={{ opened: -50, closed: 0 }}><View style={st.pied}>
+        <Text style={T.labelLg}>{incluses.length} articles · {incluses.filter((l) => l.fusion && fusionner[l.id] !== false).length} rapprochements</Text>
+        <Text style={T.labelMd}>{incluses.reduce((total, l) => { if (l.fusion && fusionner[l.id] !== false) return total; const p = Number(brouillon(l).portions); const f = Number(brouillon(l).frigo); return total + (Number.isInteger(p) && p > 0 && Number.isInteger(f) && f >= 0 && f < p && (f > 0 || (zones[l.id] ?? l.zoneSuggeree) === "congelateur") ? p - f : 0); }, 0)} portions vers le congélateur</Text>
+        {erreur ? <Text accessibilityRole="alert" style={[T.bodyVariant, { color: C.error }]}>{erreur}</Text> : null}
         <Pressable
           onPress={valider}
           disabled={envoi || valide || incluses.length === 0}
@@ -212,7 +252,7 @@ export function ValidationTicketScreen({ lignes, magasin = "supermarche", onReto
               : `Tout ranger dans le stock (${incluses.length})`}
           </Text>
         </Pressable>
-      </View>
+      </View></KeyboardStickyView>
     </View>
   );
 }

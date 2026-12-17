@@ -10,7 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.blackjrgit.doma",
       "infoPlist": {
-        "NSSpeechRecognitionUsageDescription": "Allow $(PRODUCT_NAME) to use speech recognition.",
+        "NSSpeechRecognitionUsageDescription": "Doma utilise la reconnaissance vocale pour transcrire vos actions.",
         "NSMicrophoneUsageDescription": "Doma utilise le microphone pour dicter vos actions et vos courses.",
         "NSPhotoLibraryUsageDescription": "Doma accède à vos photos uniquement pour joindre une image à un produit ou à un ticket de courses.",
         "ITSAppUsesNonExemptEncryption": false
@@ -18,6 +18,7 @@
     },
     "android": {
       "package": "com.blackjrgit.doma",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#022448",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -45,7 +46,26 @@
             "com.google.android.tts"
           ]
         }
-      ]
+      ],
+      "expo-router",
+      [
+        "rn-mlkit-ocr/app.plugin.js",
+        {
+          "ocrModels": [
+            "latin"
+          ],
+          "ocrUseBundled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Doma utilise la caméra pour lire vos tickets sur cet appareil.",
+          "photosPermission": "Doma lit uniquement les photos de ticket que vous choisissez."
+        }
+      ],
+      "expo-notifications",
+      "expo-sharing"
     ],
     "extra": {
       "eas": {

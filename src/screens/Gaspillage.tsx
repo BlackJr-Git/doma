@@ -5,7 +5,7 @@ import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 
 import type { Jete } from "../db/repositories/stock";
 import { EnteteRetour } from "../ui/composants";
-import { C, F, R, S, T } from "../ui/theme";
+import { C, R, S, T } from "../ui/theme";
 import { dateHeure, libelleZone } from "../ui/format";
 
 interface Props {

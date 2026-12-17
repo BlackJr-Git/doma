@@ -1,4 +1,5 @@
 import type { Db } from "../driver";
+import { commande } from "../transaction";
 import { newId } from "../../lib/uuid";
 
 export const RAYONS_SEED = [
@@ -11,7 +12,8 @@ export const RAYONS_SEED = [
 ];
 
 /** Un seul foyer en V1, mais présent dès le départ (préparation du mode colocs). */
-export async function ensureFoyer(db: Db, nom = "Mon foyer"): Promise<string> {
+export const ensureFoyer = commande(ensureFoyerInterne);
+async function ensureFoyerInterne(db: Db, nom = "Mon foyer"): Promise<string> {
   const existing = await db.getFirstAsync<{ id: string }>(
     "SELECT id FROM foyers WHERE deleted_at IS NULL LIMIT 1",
   );

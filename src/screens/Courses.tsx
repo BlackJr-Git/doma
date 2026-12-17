@@ -1,10 +1,13 @@
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useRef, useState } from "react";
+import { FormulaireDefilant } from "../ui/clavier";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 
 import type { ListeCourse, StockActif, Zone } from "../db/types";
-import type { ListerListeFond } from "../db/repositories/courses";
+import { coursesPourMagasin } from "../db/rules/magasin";
+import { Bouton, Champ, MessageErreur } from "../ui/formulaires";
+import type { EditionCourses, ListerListeFond } from "../db/repositories/courses";
 import { Chip, ChipAction } from "../ui/composants";
 import { C, F, R, S, T } from "../ui/theme";
 import { heureCourte, libelleZone } from "../ui/format";
@@ -20,6 +23,8 @@ interface Props {
   onCocher: (item: ListeCourse, zoneLibre?: Zone) => Promise<void>;
   onDecocher: (item: ListeCourse) => Promise<void>;
   onAjouter: (libelle: string, magasin: Magasin) => Promise<void>;
+  onModifier: (id: string, valeurs: EditionCourses) => Promise<void>;
+  onModifierFond: (id: string, valeurs: EditionCourses) => Promise<void>;
   onAjouterFond: (nom: string, declencheur: "bas" | "epuise") => Promise<void>;
   onRetirerFond: (fondId: string) => Promise<void>;
   onBasculerDeclencheur: (fond: ListerListeFond) => Promise<void>;
@@ -31,6 +36,7 @@ const DECLENCHEURS: { cle: "bas" | "epuise"; label: string }[] = [
 ];
 
 export function CoursesScreen({
+  onModifier, onModifierFond,
   liste,
   coches,
   fond,
@@ -47,12 +53,23 @@ export function CoursesScreen({
   const [libelleAjout, setLibelleAjout] = useState("");
   const [magasinAjout, setMagasinAjout] = useState<Magasin>("supermarche");
   const [zoneAChoisir, setZoneAChoisir] = useState<string | null>(null);
+  const [auMagasin, setAuMagasin] = useState(false);
+  const [occupes, setOccupes] = useState<string[]>([]);
+  const occupesRef = useRef(new Set<string>());
+  const ligne = async (id: string, action: () => Promise<void>) => {
+    if (occupesRef.current.has(id)) return;
+    occupesRef.current.add(id); setOccupes([...occupesRef.current]); setErreur(null);
+    try { await action(); } catch (e) { setErreur(e instanceof Error ? e.message : "Écriture impossible. Réessayez."); }
+    finally { occupesRef.current.delete(id); setOccupes([...occupesRef.current]); }
+  };
+  const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
 
-  const supermarche = liste.filter((l) => l.magasin !== "marche");
-  const marche = liste.filter((l) => l.magasin === "marche");
+  const supermarche = coursesPourMagasin(liste, "supermarche");
+  const marche = coursesPourMagasin(liste, "marche");
 
-  const restants = liste.length;
+  const restants = filtre === "marche" ? marche.length : filtre === "fond" ? liste.length : supermarche.length;
+  const cochesMagasin = coursesPourMagasin(coches, filtre === "marche" ? "marche" : "supermarche");
 
   const soumettreAjout = async () => {
     const libelle = libelleAjout.trim();
@@ -63,6 +80,8 @@ export function CoursesScreen({
       setLibelleAjout("");
       setAjoutOuvert(false);
       setFiltre(magasinAjout);
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Enregistrement impossible. Réessayez.");
     } finally {
       setEnCours(false);
     }
@@ -70,14 +89,14 @@ export function CoursesScreen({
 
   const toucherArticle = (item: ListeCourse) => {
     if (item.produit_id) {
-      void onCocher(item);
+      void ligne(item.id, () => onCocher(item));
       return;
     }
     setZoneAChoisir((precedent) => (precedent === item.id ? null : item.id));
   };
 
   return (
-    <ScrollView contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+    <FormulaireDefilant contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
       {/* En-tête */}
       <View style={{ gap: S.xs }}>
         <View style={st.ligneTitre}>
@@ -85,10 +104,12 @@ export function CoursesScreen({
           <Text style={T.monoSm}>{restants} restant{restants > 1 ? "s" : ""}</Text>
         </View>
         <Text style={T.bodyVariant}>
-          Cochez en rayon : l'article entre automatiquement dans votre stock.
+          Cochez en rayon : l’article entre automatiquement dans votre stock.
         </Text>
       </View>
 
+      <MessageErreur texte={erreur} />
+      <Bouton texte={auMagasin ? "Quitter le mode magasin" : "Passer en mode magasin"} secondaire onPress={() => { setAuMagasin(!auMagasin); if (filtre === "fond") setFiltre("supermarche"); }} />
       {/* Filtres par magasin */}
       <View style={st.chips}>
         <Chip
@@ -97,7 +118,7 @@ export function CoursesScreen({
           onPress={() => setFiltre("supermarche")}
         />
         <Chip label={`Marché (${marche.length})`} actif={filtre === "marche"} onPress={() => setFiltre("marche")} />
-        <Chip label="Liste de fond" actif={filtre === "fond"} onPress={() => setFiltre("fond")} />
+        {!auMagasin ? <Chip label="Liste de fond" actif={filtre === "fond"} onPress={() => setFiltre("fond")} /> : null}
       </View>
 
       {filtre !== "fond" ? (
@@ -112,6 +133,7 @@ export function CoursesScreen({
 
           {ajoutOuvert ? (
             <View style={st.formulaire}>
+              {erreur ? <Text accessibilityRole="alert" style={[T.bodyVariant, { color: C.error }]}>{erreur}</Text> : null}
               <Text style={T.titleSm}>Ajouter à la liste</Text>
               <TextInput
                 value={libelleAjout}
@@ -140,24 +162,27 @@ export function CoursesScreen({
           ) : null}
 
           <Panier
+            auMagasin={auMagasin}
+            occupes={occupes}
+            onModifier={onModifier}
             items={filtre === "supermarche" ? supermarche : marche}
             onToucher={toucherArticle}
             zoneAChoisir={zoneAChoisir}
             onChoisirZone={(item, zone) => {
               setZoneAChoisir(null);
-              void onCocher(item, zone);
+              void ligne(item.id, () => onCocher(item, zone));
             }}
             libelleVide={filtre === "supermarche" ? "Rien à acheter au supermarché." : "Rien à acheter au marché."}
           />
 
-          {coches.length > 0 ? (
+          {cochesMagasin.length > 0 ? (
             <View style={{ gap: S.sm }}>
               <View style={st.ligneTitre}>
-                <Text style={st.titreRayon}>Cochés au magasin</Text>
+                <Text style={st.titreRayon}>Achats cochés récemment (12 h)</Text>
                 <Text style={T.labelMd}>Annuler si erreur</Text>
               </View>
               <View style={st.liste}>
-                {coches.map((item, index) => (
+                {cochesMagasin.map((item, index) => (
                   <View
                     key={item.id}
                     style={[st.ligneCoche, index > 0 && { borderTopWidth: 1, borderTopColor: C.outlineVariant }]}
@@ -170,7 +195,8 @@ export function CoursesScreen({
                       </Text>
                     </View>
                     <Pressable
-                      onPress={() => void onDecocher(item)}
+                      disabled={occupes.includes(item.id)}
+                      onPress={() => void ligne(item.id, () => onDecocher(item))}
                       accessibilityLabel={`Annuler le cochage de ${item.libelle}`}
                       style={({ pressed }) => [st.boutonLigne, pressed && { opacity: 0.8 }]}
                     >
@@ -184,6 +210,7 @@ export function CoursesScreen({
         </>
       ) : (
         <ListeFond
+          onModifierFond={onModifierFond}
           fond={fond}
           stock={stock}
           onAjouterFond={onAjouterFond}
@@ -191,11 +218,12 @@ export function CoursesScreen({
           onBasculerDeclencheur={onBasculerDeclencheur}
         />
       )}
-    </ScrollView>
+    </FormulaireDefilant>
   );
 }
 
 function Panier({
+  auMagasin, occupes, onModifier,
   items,
   onToucher,
   zoneAChoisir,
@@ -203,6 +231,9 @@ function Panier({
   libelleVide,
 }: {
   items: ListeCourse[];
+  auMagasin: boolean;
+  occupes: string[];
+  onModifier: (id: string, valeurs: EditionCourses) => Promise<void>;
   onToucher: (item: ListeCourse) => void;
   zoneAChoisir: string | null;
   onChoisirZone: (item: ListeCourse, zone: Zone) => void;
@@ -240,11 +271,12 @@ function Panier({
                   style={[index > 0 && { borderTopWidth: 1, borderTopColor: C.outlineVariant }]}
                 >
                   <Pressable
+                    disabled={occupes.includes(item.id)}
                     onPress={() => onToucher(item)}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: false }}
                     accessibilityLabel={`Cocher ${item.libelle}`}
-                    style={({ pressed }) => [st.ligne, pressed && { backgroundColor: C.surfaceLow }]}
+                    style={({ pressed }) => [st.ligne, { minHeight: auMagasin ? 84 : 64, opacity: occupes.includes(item.id) ? 0.5 : 1 }, pressed && { backgroundColor: C.surfaceLow }]}
                   >
                     <View style={st.case} />
                     <View style={{ flex: 1, gap: S.xs }}>
@@ -255,6 +287,7 @@ function Panier({
                       <Text style={T.labelMd}>{sousTitreArticle(item)}</Text>
                     </View>
                   </Pressable>
+                  <EditionQuantite quantite={item.quantite} unite={item.unite} magasin={item.magasin ?? "supermarche"} onSauver={(v) => onModifier(item.id, v)} />
                   {zoneAChoisir === item.id ? (
                     <View style={st.choixZone}>
                       <Text style={T.labelMd}>Ranger dans quelle zone ?</Text>
@@ -276,6 +309,7 @@ function Panier({
 }
 
 function ListeFond({
+  onModifierFond,
   fond,
   stock,
   onAjouterFond,
@@ -284,6 +318,7 @@ function ListeFond({
 }: {
   fond: ListerListeFond[];
   stock: StockActif[];
+  onModifierFond: (id: string, valeurs: EditionCourses) => Promise<void>;
   onAjouterFond: (nom: string, declencheur: "bas" | "epuise") => Promise<void>;
   onRetirerFond: (fondId: string) => Promise<void>;
   onBasculerDeclencheur: (fond: ListerListeFond) => Promise<void>;
@@ -291,6 +326,7 @@ function ListeFond({
   const [ouvert, setOuvert] = useState(false);
   const [nom, setNom] = useState("");
   const [declencheur, setDeclencheur] = useState<"bas" | "epuise">("bas");
+  const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
 
   const niveauProduit = (produitId: string): "ok" | "bas" | "epuise" => {
@@ -308,6 +344,8 @@ function ListeFond({
       await onAjouterFond(libelle, declencheur);
       setNom("");
       setOuvert(false);
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Enregistrement impossible. Réessayez.");
     } finally {
       setEnCours(false);
     }
@@ -326,6 +364,7 @@ function ListeFond({
 
       {ouvert ? (
         <View style={st.formulaire}>
+          {erreur ? <Text accessibilityRole="alert" style={[T.bodyVariant, { color: C.error }]}>{erreur}</Text> : null}
           <Text style={T.titleSm}>Nouveau produit de fond</Text>
           <TextInput
             value={nom}
@@ -335,7 +374,7 @@ function ListeFond({
             style={st.champ}
             autoFocus
           />
-          <Text style={T.labelMd}>L'ajouter à la liste de courses :</Text>
+          <Text style={T.labelMd}>L’ajouter à la liste de courses :</Text>
           <View style={st.chips}>
             {DECLENCHEURS.map((d) => (
               <Chip
@@ -363,7 +402,7 @@ function ListeFond({
       <View style={st.liste}>
         {fond.length === 0 ? (
           <Text style={[T.bodyVariant, { padding: S.lg }]}>
-            Aucun produit dans la liste de fond. Ajoutez vos indispensables : dès qu'ils passent sous le
+            Aucun produit dans la liste de fond. Ajoutez vos indispensables : dès qu’ils passent sous le
             déclencheur choisi, ils reviennent tout seuls dans la liste de courses.
           </Text>
         ) : (
@@ -380,6 +419,7 @@ function ListeFond({
               >
                 <View style={{ flex: 1, gap: S.xs }}>
                   <Text style={T.body}>{f.nom}</Text>
+                  <EditionQuantite quantite={f.quantite_habituelle ?? null} unite={f.unite ?? null} magasin={f.magasin_prefere ?? "supermarche"} onSauver={(v) => onModifierFond(f.id, v)} />
                   <Pressable
                     onPress={() => void onBasculerDeclencheur(f)}
                     accessibilityLabel={`Déclencheur de ${f.nom}`}
@@ -407,6 +447,25 @@ function ListeFond({
       </View>
     </View>
   );
+}
+
+function EditionQuantite({ quantite, unite, magasin, onSauver }: { quantite: number | null; unite: string | null; magasin: Magasin; onSauver: (valeurs: EditionCourses) => Promise<void> }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [q, setQ] = useState(quantite == null ? "" : String(quantite));
+  const [u, setU] = useState(unite ?? "");
+  const [m, setM] = useState(magasin);
+  const [occupe, setOccupe] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const verrouRef = useRef(false);
+  const sauver = async () => {
+    if (verrouRef.current) return;
+    verrouRef.current = true; setOccupe(true); setErreur(null);
+    try { await onSauver({ quantite: q.trim() ? Number(q.replace(",", ".")) : null, unite: u.trim() || null, magasin: m }); setOuvert(false); }
+    catch (e) { setErreur(e instanceof Error ? e.message : "Modification impossible."); }
+    finally { verrouRef.current = false; setOccupe(false); }
+  };
+  if (!ouvert) return <Pressable accessibilityRole="button" onPress={() => { setQ(quantite == null ? "" : String(quantite)); setU(unite ?? ""); setM(magasin); setOuvert(true); }} style={{ padding: 12 }}><Text style={[T.labelMd, { color: C.primary }]}>Quantité et magasin{quantite != null ? ` · ${quantite} ${unite ?? ""}` : ""}</Text></Pressable>;
+  return <View style={{ padding: S.md, gap: S.sm }}><Champ label="Quantité souhaitée (facultative)" keyboardType="decimal-pad" value={q} onChangeText={setQ} /><Champ label="Unité" value={u} onChangeText={setU} /><View style={st.chips}><Chip label="Supermarché" actif={m === "supermarche"} onPress={() => setM("supermarche")} /><Chip label="Marché" actif={m === "marche"} onPress={() => setM("marche")} /></View><Text style={T.labelMd}>Une modification remplace la valeur ; aucune conversion d’unité n’est effectuée.</Text><MessageErreur texte={erreur} /><Bouton texte="Enregistrer" disabled={occupe} onPress={() => void sauver()} /><Bouton texte="Fermer sans enregistrer" secondaire disabled={occupe} onPress={() => setOuvert(false)} /></View>;
 }
 
 function sousTitreArticle(item: ListeCourse): string {

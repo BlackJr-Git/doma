@@ -1,6 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { router, Slot, useLocalSearchParams, usePathname } from "expo-router";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { KeyboardProvider, KeyboardToolbar } from "react-native-keyboard-controller";
+import { useClavierVisible } from "./src/ui/clavier";
+import type { VueStock } from "./src/db/rules/recherche";
+import { useDonneesFoyer } from "./src/features/foyer/donnees";
+import { creerCommandesFoyer } from "./src/features/foyer/commandes";
+import { useBrouillon } from "./src/features/ticket/useBrouillon";
+import { editionVide, sauverBrouillon, type BrouillonTicket } from "./src/db/repositories/brouillons";
+import { newId } from "./src/lib/uuid";
+import { ConversationProvider, useConversation } from "./src/features/ai/conversation";
 import {
   ActivityIndicator,
+  AppState,
+  Platform,
+  Pressable,
   SafeAreaView,
   StyleSheet,
   Text,
@@ -14,37 +28,31 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold
 import { Newsreader_600SemiBold } from "@expo-google-fonts/newsreader";
 import { IBMPlexMono_500Medium } from "@expo-google-fonts/ibm-plex-mono";
 
-import { getDatabase } from "./src/db/client";
-import {
-  ajouterArticle,
-  ajouterListeFond,
-  autoCompleterListe,
-  changerDeclencheurFond,
-  cocherArticle,
-  decocherArticle,
-  listerCochesRecents,
-  listerListeFond,
-  listerListeOuverte,
-  retirerListeFond,
-  type ListerListeFond,
-} from "./src/db/repositories/courses";
+import { changerFoyer, exporterBaseBloquee, generationFoyer, getDatabase, getDatabasePourFoyer } from "./src/db/client";
+import { actionAnnulable, annulerAction, type Annulation } from "./src/db/repositories/annulations";
+import { sauverDemarrage, terminerDemarrage } from "./src/db/repositories/demarrage";
+import { DemarrageScreen } from "./src/screens/Demarrage";
+import { GestionRappels } from "./src/screens/GestionRappels";
+import { changerException } from "./src/db/repositories/rappels";
+import { SauvegardesScreen } from "./src/screens/Sauvegardes";
+import { atomique } from "./src/db/transaction";
+import { sauverPreferences, sauverRayons, type Rayon, type Preferences } from "./src/db/repositories/parametres";
+import { calculerRappels } from "./src/db/rules/rappels";
+import { reconcilierNotifications } from "./src/features/notifications";
+import { ParametresScreen } from "./src/screens/Parametres";
+import { ProduitScreen } from "./src/screens/Produit";
+import { autoCompleterListe } from "./src/db/repositories/courses";
 import { enregistrerCorrectionsIA, journaliserReponseIA } from "./src/db/repositories/journal";
-import { listProduits, upsertProduit } from "./src/db/repositories/produits";
+import { modifierProduit, type ProduitInput } from "./src/db/repositories/produits";
 import {
-  changerNiveau,
-  entrerLot,
-  listerBientotPerimes,
-  listerGaspillage,
-  listerStockActif,
-  transferer,
-  type Jete,
+  modifierLot,
+  ouvrirLot,
 } from "./src/db/repositories/stock";
-import type { ListeCourse, Niveau, StockActif, Zone } from "./src/db/types";
+import type { Zone } from "./src/db/types";
 import { appliquerActionsIA } from "./src/features/ai/actions";
 import { supabase, supabaseConfigure } from "./src/features/auth/supabase";
 import {
   analyserTicket,
-  demanderAssistant,
   interpreterDictee,
   santeIA,
   type ActionIA,
@@ -64,17 +72,19 @@ import { StockScreen } from "./src/screens/Stock";
 import { TicketTexteScreen } from "./src/screens/TicketTexte";
 import { ValidationTicketScreen } from "./src/screens/ValidationTicket";
 import { Banniere, Entete, NavBas, type Onglet } from "./src/ui/composants";
-import { C, F } from "./src/ui/theme";
-import { heureCourte, libelleZone } from "./src/ui/format";
+import { C, F, T } from "./src/ui/theme";
+import { heureCourte } from "./src/ui/format";
 
 type Route =
   | { nom: "accueil" | "stock" | "courses" | "assistant"; zone?: Zone }
   | { nom: "ticket"; etape: "saisie" | "validation" }
   | { nom: "gaspillage" };
 
-const NIVEAU_SUIVANT: Record<Niveau, Niveau> = { ok: "bas", bas: "epuise", epuise: "ok" };
 
-export default function App() {
+function useDomaState() {
+  const conversation = useConversation();
+  const { setEnAttente, setMessages, setSaisie, compteRef } = conversation;
+  const { demarrage, exceptions, foyerId: foyerCourant, preferences, rayons, stock, bientot, liste, coches, fond, catalogue, gaspillage, nomsProduits, chargement, erreur, rafraichir } = useDonneesFoyer();
   const [policesPretes, erreurPolice] = useFonts({
     Newsreader_600SemiBold,
     DMSans_400Regular,
@@ -84,21 +94,25 @@ export default function App() {
     IBMPlexMono_500Medium,
   });
 
-  const [route, setRoute] = useState<Route>({ nom: "accueil" });
-  const [chargement, setChargement] = useState(true);
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [stock, setStock] = useState<StockActif[]>([]);
-  const [bientot, setBientot] = useState<StockActif[]>([]);
-  const [liste, setListe] = useState<ListeCourse[]>([]);
-  const [coches, setCoches] = useState<ListeCourse[]>([]);
-  const [fond, setFond] = useState<ListerListeFond[]>([]);
-  const [gaspillage, setGaspillage] = useState<Jete[]>([]);
+  const chemin = usePathname();
+  const params = useLocalSearchParams<{ zone?: Zone }>();
+  const [vueStock, setVueStock] = useState<VueStock>({ zone: params.zone === "congelateur" || params.zone === "placard" ? params.zone : "frigo", recherche: "", filtre: "tous" });
+  const route: Route = chemin === "/ticket" ? { nom: "ticket", etape: "saisie" }
+    : chemin === "/validation" ? { nom: "ticket", etape: "validation" }
+    : chemin === "/gaspillage" ? { nom: "gaspillage" }
+    : { nom: chemin === "/stock" ? "stock" : chemin === "/courses" ? "courses" : chemin === "/assistant" ? "assistant" : "accueil", zone: params.zone };
+  const setRoute = useCallback((cible: Route) => {
+    if (cible.nom === "stock" && cible.zone) setVueStock((vue) => ({ ...vue, zone: cible.zone! }));
+    if (cible.nom === "ticket") router.push(cible.etape === "validation" ? "/validation" : "/ticket");
+    else if (cible.nom === "stock" && cible.zone) router.navigate({ pathname: "/stock", params: { zone: cible.zone } });
+    else router.navigate(cible.nom === "accueil" ? "/" : `/${cible.nom}`);
+  }, []);
   const [message, setMessage] = useState<string | null>(null);
+  const [annulation, setAnnulation] = useState<Annulation | null>(null);
   const [iaPrete, setIaPrete] = useState(false);
-  const [nomsProduits, setNomsProduits] = useState<string[]>([]);
-  const [lignesTicket, setLignesTicket] = useState<LigneTicket[]>([]);
-  const [ticketMagasin, setTicketMagasin] = useState<"supermarche" | "marche">("supermarche");
-  const journalTicketId = useRef<string | null>(null);
+  const { brouillon, pret: brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, terminerBrouillon } = useBrouillon(foyerCourant);
+  const lignesTicket = brouillon?.lignes ?? [];
+  const ticketMagasin = brouillon?.magasin ?? "supermarche";
   const [session, setSession] = useState<Session | null>(null);
   const [authPrete, setAuthPrete] = useState(!supabaseConfigure);
 
@@ -106,24 +120,30 @@ export default function App() {
   useEffect(() => {
     if (!supabase) return;
     let actif = true;
-    void supabase.auth.getSession().then(({ data }) => {
+    let compte: string | null | undefined;
+    const actualiser = (nouvelle: Session | null) => {
       if (!actif) return;
-      setSession(data.session ?? null);
+      if (compte !== undefined && compte !== (nouvelle?.user.id ?? null)) {
+        compteRef.current++;
+        setEnAttente([]);
+        setMessages([]);
+        setSaisie("");
+        setMessage("Compte IA modifié. Le foyer local reste celui de ce téléphone ; les confirmations précédentes ont été annulées.");
+      }
+      compte = nouvelle?.user.id ?? null;
+      setSession(nouvelle);
       setAuthPrete(true);
-    });
-    const { data: abonnement } = supabase.auth.onAuthStateChange((_evenement, nouvelle) => setSession(nouvelle));
+    };
+    void supabase.auth.getSession().then(({ data }) => { if (compte === undefined) actualiser(data.session ?? null); }).catch(() => { actualiser(null); setMessage("Session indisponible. Vous pouvez continuer hors ligne."); });
+    const { data: abonnement } = supabase.auth.onAuthStateChange((_evenement, nouvelle) => actualiser(nouvelle));
     return () => {
       actif = false;
       abonnement.subscription.unsubscribe();
     };
-  }, []);
+  }, [setEnAttente, setMessages, setSaisie, compteRef]);
 
   useEffect(() => {
     let actif = true;
-    if (supabaseConfigure && !session) {
-      setIaPrete(false);
-      return;
-    }
     santeIA()
       .then((s) => {
         if (actif) setIaPrete(Boolean(s.ok && s.cleConfiguree));
@@ -137,31 +157,46 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.access_token]);
 
-  const rafraichir = useCallback(async () => {
-    const { db, foyerId } = await getDatabase();
-    const [s, b, l, c, f, p, g] = await Promise.all([
-      listerStockActif(db, foyerId),
-      listerBientotPerimes(db, foyerId),
-      listerListeOuverte(db, foyerId),
-      listerCochesRecents(db, foyerId),
-      listerListeFond(db, foyerId),
-      listProduits(db, foyerId),
-      listerGaspillage(db, foyerId),
-    ]);
-    setStock(s);
-    setBientot(b);
-    setListe(l);
-    setCoches(c);
-    setFond(f);
-    setNomsProduits(p.map((produit) => produit.nom));
-    setGaspillage(g);
-  }, []);
+
+  const sauverReglages = async (p: Preferences, r: Rayon[]) => {
+    const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
+    await atomique(db, async (tx) => { await sauverPreferences(tx, foyerId, p); await sauverRayons(tx, foyerId, r); });
+    await rafraichir();
+  };
 
   useEffect(() => {
-    rafraichir()
-      .catch((e) => setErreur(e instanceof Error ? e.message : String(e)))
-      .finally(() => setChargement(false));
+    const abonnement = AppState.addEventListener("change", (etat) => {
+      if (etat === "active") {
+        void rafraichir().catch((e) => setMessage(e instanceof Error ? e.message : "Actualisation impossible."));
+        void santeIA().then((s) => setIaPrete(Boolean(s.ok))).catch(() => setIaPrete(false));
+      }
+    });
+    return () => abonnement.remove();
   }, [rafraichir]);
+
+  useEffect(() => {
+    if (chargement || erreur) return;
+    void reconcilierNotifications(calculerRappels(stock, liste, preferences, new Date(), null, exceptions)).catch((e) => setMessage(e instanceof Error ? e.message : "Planification des rappels impossible."));
+  }, [stock, liste, preferences, exceptions, chargement, erreur]);
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let nettoyer: (() => void) | undefined;
+    let actif = true;
+    void import("expo-notifications").then(async (n) => {
+      const ouvrir = (reponse: import("expo-notifications").NotificationResponse) => {
+        const destination = reponse.notification.request.content.data?.destination;
+        if (destination === "/stock" || destination === "/courses") router.navigate(destination);
+      };
+      if (!actif) return;
+      const abonnement = n.addNotificationResponseReceivedListener(ouvrir);
+      nettoyer = () => abonnement.remove();
+      const initiale = await n.getLastNotificationResponseAsync();
+      if (actif && initiale) { ouvrir(initiale); await n.clearLastNotificationResponseAsync(); }
+    }).catch(() => undefined);
+    return () => { actif = false; nettoyer?.(); };
+  }, []);
+
 
   useEffect(() => {
     if (!message) return;
@@ -173,120 +208,30 @@ export default function App() {
   const appliquer = async (action: () => Promise<void>) => {
     try {
       await action();
-      const { db, foyerId } = await getDatabase();
+      const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
       await autoCompleterListe(db, foyerId);
       await rafraichir();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : String(e));
+      throw e;
     }
   };
 
-  const cyclerNiveau = (item: StockActif) =>
-    appliquer(async () => {
-      const { db } = await getDatabase();
-      await changerNiveau(db, item.id, NIVEAU_SUIVANT[item.niveau]);
-    });
-
-  const congeler = async (item: StockActif) => {
-    await appliquer(async () => {
-      const { db } = await getDatabase();
-      await transferer(db, item.id, "congelateur");
-      setMessage(`${item.nom} déplacé au congélateur.`);
-    });
-  };
-
-  const ajouterCourses = async (item: StockActif) => {
-    await appliquer(async () => {
-      const { db, foyerId } = await getDatabase();
-      await ajouterArticle(db, { foyerId, produitId: item.produit_id, raison: "assistant" });
-      setMessage(`${item.nom} ajouté à la liste de courses.`);
-    });
-  };
-
-  const creerAuStock = async (nom: string, zone: Zone) => {
-    await appliquer(async () => {
-      const { db, foyerId } = await getDatabase();
-      const produitId = await upsertProduit(db, foyerId, { nom, zoneConseillee: zone });
-      await entrerLot(db, { foyerId, produitId, zone, source: "manuel" });
-    });
-  };
-
-  const cocher = async (item: ListeCourse, zoneLibre?: Zone) => {
-    await appliquer(async () => {
-      const { db } = await getDatabase();
-      await cocherArticle(db, item.id, new Date(), zoneLibre ? { zoneLibre } : {});
-      setMessage(
-        item.produit_id || zoneLibre
-          ? `${item.libelle} ajouté au stock${zoneLibre && !item.produit_id ? ` (${libelleZone(zoneLibre).toLowerCase()})` : ""}.`
-          : `${item.libelle} coché (aucun produit associé, pas d'entrée en stock).`,
-      );
-    });
-  };
-
-  const decocher = async (item: ListeCourse) => {
-    await appliquer(async () => {
-      const { db } = await getDatabase();
-      const resultat = await decocherArticle(db, item.id);
-      setMessage(
-        resultat === "lot_annule"
-          ? `${item.libelle} remis sur la liste (lot annulé).`
-          : resultat === "lot_conserve"
-            ? `${item.libelle} remis sur la liste (le lot déjà modifié est conservé).`
-            : `${item.libelle} remis sur la liste.`,
-      );
-    });
-  };
-
-  const ajouterArticleListe = async (libelle: string, magasin: "supermarche" | "marche") => {
-    await appliquer(async () => {
-      const { db, foyerId } = await getDatabase();
-      await ajouterArticle(db, { foyerId, libelleLibre: libelle, magasin, raison: "manuel" });
-      setMessage(`${libelle} ajouté à la liste de courses.`);
-    });
-  };
-
-  const ajouterFond = async (nom: string, declencheur: "bas" | "epuise") => {
-    await appliquer(async () => {
-      const { db, foyerId } = await getDatabase();
-      const produitId = await upsertProduit(db, foyerId, { nom });
-      await ajouterListeFond(db, foyerId, produitId, declencheur);
-      setMessage(`${nom} ajouté à la liste de fond.`);
-    });
-  };
-
-  const retirerFond = async (fondId: string) => {
-    await appliquer(async () => {
-      const { db } = await getDatabase();
-      await retirerListeFond(db, fondId);
-      setMessage("Produit retiré de la liste de fond.");
-    });
-  };
-
-  const basculerFond = async (f: ListerListeFond) => {
-    await appliquer(async () => {
-      const { db } = await getDatabase();
-      await changerDeclencheurFond(db, f.id, f.declencheur === "bas" ? "epuise" : "bas");
-    });
-  };
+  const { modifierCourses, modifierFond, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond } = useMemo(() => creerCommandesFoyer(rafraichir, setMessage, setAnnulation, foyerCourant), [rafraichir, foyerCourant]);
 
   const validerTicket = async (lignes: LigneTicket[]) => {
+    await flushBrouillon();
     await appliquer(async () => {
-      const { db, foyerId } = await getDatabase();
+      const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
       // Corrections de l'utilisateur par rapport à la proposition du modèle (journal_ia).
-      const journalId = journalTicketId.current;
-      if (journalId) {
-        const parId = new Map(lignesTicket.map((l) => [l.id, l]));
-        const supprimees = lignesTicket.filter((l) => !lignes.some((v) => v.id === l.id)).map((l) => l.nom);
-        const zonesChangees = lignes
-          .filter((l) => parId.get(l.id) && parId.get(l.id)!.zoneSuggeree !== l.zoneSuggeree)
-          .map((l) => ({ nom: l.nom, de: parId.get(l.id)!.zoneSuggeree, vers: l.zoneSuggeree }));
-        const fusions = lignes.filter((l) => l.fusion).map((l) => l.nom);
-        if (supprimees.length > 0 || zonesChangees.length > 0 || fusions.length > 0) {
-          await enregistrerCorrectionsIA(db, journalId, { supprimees, zonesChangees, fusions });
-        }
-        journalTicketId.current = null;
-      }
-      const nb = await validerLignesTicket(db, foyerId, lignes);
+      const journalId = brouillon?.journalId;
+      const nb = await atomique(db, async (tx) => {
+        if (journalId) await enregistrerCorrectionsIA(tx, journalId, { avant: lignesTicket, apres: lignes });
+        const nombre = await validerLignesTicket(tx, foyerId, lignes);
+        if (brouillon) await sauverBrouillon(tx, foyerId, { ...brouillon, etape: "importe" });
+        return nombre;
+      });
+      terminerBrouillon();
       setMessage(`${nb} article${nb > 1 ? "s" : ""} rangé${nb > 1 ? "s" : ""} dans le stock.`);
     });
   };
@@ -294,7 +239,9 @@ export default function App() {
   // --- Moteur IA -----------------------------------------------------------
 
   const contexteIA: ContexteIA = {
+    parametres: { localisation: preferences.localisation, devise: preferences.devise },
     stock: stock.map((s) => ({
+      id: s.id,
       nom: s.nom,
       zone: s.zone,
       niveau: s.niveau,
@@ -310,7 +257,7 @@ export default function App() {
     actions: ActionIA[],
     source: "assistant" | "dictee" = "assistant",
   ): Promise<string[]> => {
-    const { db, foyerId } = await getDatabase();
+    const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
     const faits = await appliquerActionsIA(db, foyerId, actions, { source });
     if (faits.length > 0) await rafraichir();
     return faits;
@@ -318,14 +265,19 @@ export default function App() {
 
   /** Dictée : texte → actions → application locale (les actions à confirmer restent à l'Assistant). */
   const dicter = async (texteDit: string): Promise<string> => {
-    if (!iaPrete) return "Le moteur IA local n'est pas joignable (npm run ai).";
+    if (supabaseConfigure && !session) throw new Error("Connectez-vous dans les paramètres pour utiliser l’assistant.");
     try {
+      const compteDepart = compteRef.current;
       const reponse = await interpreterDictee(texteDit, contexteIA.produits_connus, contexteIA);
-      const { db, foyerId } = await getDatabase();
+      if (compteDepart !== compteRef.current) throw new Error("Compte changé pendant la dictée. Aucune action appliquée.");
+      const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
       await journaliserReponseIA(db, foyerId, "dictee", texteDit, reponse);
+      if (compteDepart !== compteRef.current) throw new Error("Compte changé pendant la dictée. Aucune action appliquée.");
       const directes = reponse.actions.filter((a) => !a.confirmation_requise);
+      const aConfirmer = reponse.actions.filter((a) => a.confirmation_requise);
+      conversation.setEnAttente((avant) => [...avant, ...aConfirmer.map((action, i) => ({ id: `dictee-${Date.now()}-${i}`, action }))]);
       const faits = await appliquerActions(directes, "dictee");
-      const bloques = reponse.actions.length - directes.length;
+      const bloques = aConfirmer.length;
       const detail = faits.length > 0 ? ` (${faits.join(", ")})` : "";
       const suite = bloques > 0 ? ` — ${bloques} action(s) à confirmer dans l'Assistant.` : "";
       const msg = `${reponse.reponse || "C'est noté."}${detail}${suite}`;
@@ -334,7 +286,7 @@ export default function App() {
     } catch (e) {
       const msg = `Dictée : ${e instanceof Error ? e.message : String(e)}`;
       setMessage(msg);
-      return msg;
+      throw e;
     }
   };
 
@@ -342,13 +294,16 @@ export default function App() {
   const ouvrirTicket = () => setRoute({ nom: "ticket", etape: "saisie" });
 
   /** Analyse le texte réel du ticket avec le modèle, puis ouvre l'écran de validation. */
-  const analyserTexteTicket = async (texteTicket: string): Promise<string | null> => {
-    if (!iaPrete) return "Le moteur IA local n'est pas joignable. Lancez « npm run ai » puis réessayez.";
+  const analyserTexteTicket = async (texteTicket: string, magasin: "supermarche" | "marche" = "supermarche"): Promise<string | null> => {
+    if (supabaseConfigure && !session) return "Connectez-vous dans les paramètres pour analyser un ticket.";
     try {
-      const reponse = await analyserTicket(texteTicket, nomsProduits);
+      const generation = generationFoyer;
+      const reponse = await analyserTicket(texteTicket, nomsProduits, { ...preferences, magasin });
+      if (generation !== generationFoyer) throw new Error("Le foyer a changé pendant l’analyse. Aucun article n’a été importé.");
       if (reponse.articles.length === 0) return "Aucun article reconnu dans ce texte.";
-      const { db, foyerId } = await getDatabase();
-      journalTicketId.current = await journaliserReponseIA(db, foyerId, "ticket", texteTicket, reponse);
+      const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
+      const journalId = await journaliserReponseIA(db, foyerId, "ticket", texteTicket, reponse);
+      const ticketId = newId();
 
       // Doublons avec le ticket (brief §9) : un article déjà coché ces dernières heures propose la fusion.
       const lignes: LigneTicket[] = [];
@@ -356,18 +311,22 @@ export default function App() {
         const a = reponse.articles[i];
         const fusion = await trouverFusionTicket(db, foyerId, a.nom);
         lignes.push({
-          id: `ia-${Date.now()}-${i}`,
+          id: `${ticketId}:${i}`,
+          confiance: a.confiance,
           nom: a.nom,
           quantite: a.quantite ?? null,
           unite: a.unite ?? null,
           note: a.note ?? a.conseil ?? null,
           portions: a.portions_suggerees ?? null,
           zoneSuggeree: a.zone_conseillee,
+          produit: { categorie: a.categorie, dureeFrigoJ: a.duree_vie_frigo_j, dureeCongelateurJ: a.duree_vie_congelateur_j, dureePlacardJ: a.duree_vie_placard_j, dureeOuvertJ: a.duree_vie_ouvert_j, conseilConservation: a.conseil },
           fusion,
         });
       }
-      setLignesTicket(lignes);
-      setTicketMagasin(reponse.magasin === "marche" ? "marche" : "supermarche");
+      if (generation !== generationFoyer) throw new Error("Le foyer a changé. Analyse interrompue sans import.");
+      const suivant: BrouillonTicket = { version: 1, id: ticketId, texte: texteTicket, magasin, etape: "validation", lignes, journalId, edition: editionVide() };
+      await sauverBrouillon(db, foyerId, suivant);
+      modifierBrouillon(suivant);
       setRoute({ nom: "ticket", etape: "validation" });
       return null;
     } catch (e) {
@@ -377,10 +336,64 @@ export default function App() {
 
   /** Journalise chaque réponse de l'assistant (journal_ia). */
   const journaliserAssistant = async (entree: string, reponse: unknown) => {
-    const { db, foyerId } = await getDatabase();
+    const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
     await journaliserReponseIA(db, foyerId, "assistant", entree, reponse);
   };
 
+  const activerFoyer = async (id: string) => {
+    await flushBrouillon();
+    await changerFoyer(id);
+    compteRef.current++;
+    setEnAttente([]); setMessages([]); setSaisie("");
+    setMessage(null); setAnnulation(null);
+    setVueStock({ zone: "frigo", recherche: "", filtre: "tous" });
+    await reconcilierNotifications([]).catch(() => setMessage("Foyer changé. La programmation des rappels n’a pas pu être réinitialisée ; vérifiez-la dans les paramètres."));
+    try { await rafraichir(); }
+    catch { await changerFoyer(foyerCourant); await rafraichir(); throw new Error("La copie est conservée, mais son ouverture a échoué. Le foyer précédent a été réactivé."); }
+    router.replace("/");
+  };
+  return { demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, annulation, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant };
+}
+
+const DomaContext = createContext<ReturnType<typeof useDomaState> | null>(null);
+
+export function useDoma() {
+  const contexte = useContext(DomaContext);
+  if (!contexte) throw new Error("Foyer non initialisé.");
+  return contexte;
+}
+
+export default function App() {
+  return <SafeAreaProvider><KeyboardProvider><ConversationProvider><FoyerProvider /></ConversationProvider></KeyboardProvider></SafeAreaProvider>;
+}
+
+function FoyerProvider() {
+  const etat = useDomaState();
+  return <DomaContext.Provider value={etat}><Slot key={etat.foyerCourant} /><AnnulationCourante />{Platform.OS !== "web" ? <KeyboardToolbar><KeyboardToolbar.Prev /><KeyboardToolbar.Next /><KeyboardToolbar.Done text="Terminé" /></KeyboardToolbar> : null}</DomaContext.Provider>;
+}
+
+function AnnulationCourante() {
+  const { annulation, setAnnulation, foyerCourant, rafraichir, setMessage } = useDoma();
+  const [occupe, setOccupe] = useState(false);
+  const verrouRef = useRef(false);
+  useEffect(() => {
+    if (!annulation) return;
+    const timer = setTimeout(() => setAnnulation(null), Math.max(0, Date.parse(annulation.expireLe) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [annulation, setAnnulation]);
+  if (!annulation) return null;
+  return <View accessibilityLiveRegion="polite" style={{ position: "absolute", left: 16, right: 16, bottom: 86, padding: 16, gap: 8, borderRadius: 12, backgroundColor: C.primary }}><Text style={[T.labelLg, { color: C.onPrimary }]}>Action enregistrée</Text><Pressable accessibilityRole="button" disabled={occupe} onPress={() => { if (verrouRef.current) return; verrouRef.current = true; setOccupe(true); void getDatabase().then(({ db }) => annulerAction(db, foyerCourant, annulation.id)).then(rafraichir).then(() => setMessage("Action annulée.")).catch((e) => setMessage(e instanceof Error ? e.message : "Annulation impossible.")).finally(() => { verrouRef.current = false; setOccupe(false); setAnnulation(null); }); }} style={{ paddingVertical: 12 }}><Text style={[T.labelLg, { color: C.onPrimary }]}>{occupe ? "Annulation…" : "Annuler"}</Text></Pressable></View>;
+}
+
+export function DomaPage() {
+  const conversation = useConversation();
+  const { demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant } = useDoma();
+  const clavierVisible = useClavierVisible();
+  const chemin = usePathname();
+  const { id: lotId, action: premiereAction } = useLocalSearchParams<{ id?: string; action?: string }>();
+  useEffect(() => { if (chemin === "/connexion" && session) router.replace("/"); }, [chemin, session]);
+  useEffect(() => { if (!chargement && !erreur && !demarrage.termine && chemin !== "/demarrage" && chemin !== "/connexion") router.replace("/demarrage"); }, [chargement, erreur, demarrage.termine, chemin]);
+  const securiser = <A extends unknown[],>(action: (...args: A) => Promise<unknown>) => async (...args: A): Promise<void> => { await action(...args).catch(() => undefined); };
   if ((!policesPretes && !erreurPolice) || chargement) {
     return (
       <SafeAreaView style={[st.ecran, st.centre]}>
@@ -392,7 +405,7 @@ export default function App() {
     );
   }
 
-  if (supabaseConfigure && !authPrete) {
+  if (chemin === "/connexion" && supabaseConfigure && !authPrete) {
     return (
       <SafeAreaView style={[st.ecran, st.centre]}>
         <ActivityIndicator color={C.primary} />
@@ -403,11 +416,12 @@ export default function App() {
     );
   }
 
-  if (supabaseConfigure && !session) {
+  if (chemin === "/connexion") {
     return (
       <SafeAreaView style={st.ecran}>
         <StatusBar style="dark" />
         <View style={st.cadre}>
+          <Pressable accessibilityRole="button" onPress={() => router.navigate("/")} style={{ padding: 16 }}><Text style={[T.labelLg, { color: C.primary }]}>Revenir au foyer hors ligne</Text></Pressable>
           <ConnexionScreen />
         </View>
       </SafeAreaView>
@@ -418,14 +432,41 @@ export default function App() {
     return (
       <SafeAreaView style={[st.ecran, st.centre]}>
         <Text style={{ fontFamily: F.semibold, fontSize: 16, color: C.onSurface, textAlign: "center" }}>
-          Impossible d'ouvrir la base locale
+          Impossible d’ouvrir la base locale
         </Text>
         <Text style={{ fontFamily: F.regular, fontSize: 14, color: C.onSurfaceVariant, textAlign: "center" }}>
           {erreur}
         </Text>
+        <Text style={[T.bodyVariant, { textAlign: "center" }]}>La copie technique contient toute la base, y compris le journal IA. Elle n’est pas chiffrée : conservez-la dans un emplacement privé.</Text>
+        <Pressable accessibilityRole="button" onPress={() => void exporterBaseBloquee().then(() => setMessage("Copie de récupération créée. Gardez-la dans un emplacement sûr.")).catch((e) => setMessage(e instanceof Error ? e.message : "Export impossible."))} style={{ padding: 16 }}><Text style={T.labelLg}>Exporter la base sans la modifier</Text></Pressable>
+        {message ? <Text accessibilityRole="alert" style={T.bodyVariant}>{message}</Text> : null}
       </SafeAreaView>
     );
   }
+
+  if (chemin === "/demarrage") return <SafeAreaView style={st.ecran}><DemarrageScreen key={foyerCourant} progression={demarrage} onProgression={async (etat) => { const { db, foyerId } = await getDatabasePourFoyer(foyerCourant); await sauverDemarrage(db, foyerId, { ...etat, termine: demarrage.termine }); }} onTerminer={async (selection, action) => { const { db, foyerId } = await getDatabasePourFoyer(foyerCourant); await terminerDemarrage(db, foyerId, selection); await rafraichir(); if (action === "ticket") router.replace("/ticket"); else if (action === "restaurer") router.replace("/sauvegardes"); else if (action === "plus-tard") router.replace("/"); else router.replace({ pathname: "/stock", params: { action } }); }} /></SafeAreaView>;
+  if (!demarrage.termine) return <SafeAreaView style={st.ecran}><ActivityIndicator color={C.primary} /></SafeAreaView>;
+  if (route.nom === "ticket" && !brouillonPret) return <SafeAreaView style={st.ecran}><ActivityIndicator color={C.primary} /><Text style={T.bodyVariant}>Lecture du brouillon…</Text></SafeAreaView>;
+  if (chemin === "/produit") {
+    const lot = stock.find((s) => s.id === lotId);
+    const produit = catalogue.find((p) => p.id === lot?.produit_id);
+    if (!lot || !produit) return <SafeAreaView style={st.ecran}><Text style={T.bodyVariant}>Ce lot n’est plus disponible.</Text><Pressable onPress={() => router.navigate("/stock")}><Text style={T.labelLg}>Revenir au stock</Text></Pressable></SafeAreaView>;
+    return <SafeAreaView style={st.ecran}><ProduitScreen key={lot.id} lot={lot} produit={produit} rayons={rayons} onSauver={async (p: ProduitInput, valeurs) => {
+      const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
+      await atomique(db, async (tx) => { await modifierProduit(tx, foyerId, produit.id, p); await modifierLot(tx, lot.id, valeurs); });
+      await rafraichir();
+    }} onAction={async (action) => {
+      const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
+      const trace = await atomique(db, async (tx) => {
+        if (action === "ouvert") { await ouvrirLot(tx, lot.id); await autoCompleterListe(tx, foyerId); return null; }
+        return actionAnnulable(tx, foyerId, lot.id, action === "consomme" || action === "jete" ? { type: action } : { type: "transfert", zone: action });
+      });
+      await rafraichir();
+      if (trace) setAnnulation(trace);
+    }} /></SafeAreaView>;
+  }
+  if (chemin === "/sauvegardes") return <SafeAreaView style={st.ecran}><SauvegardesScreen foyerId={foyerCourant} onActiver={activerFoyer} /></SafeAreaView>;
+  if (chemin === "/parametres") return <SafeAreaView style={st.ecran}><ParametresScreen rappels={<GestionRappels stock={stock} liste={liste} preferences={preferences} exceptions={exceptions} onException={async (e) => { const { db, foyerId } = await getDatabasePourFoyer(foyerCourant); await changerException(db, foyerId, e); await rafraichir(); }} />} preferences={preferences} rayons={rayons} connecte={Boolean(session)} onSauver={sauverReglages} /></SafeAreaView>;
 
   const onglet: Onglet = route.nom === "ticket" || route.nom === "gaspillage" ? "stock" : route.nom;
 
@@ -433,15 +474,25 @@ export default function App() {
     <SafeAreaView style={st.ecran}>
       <StatusBar style="dark" />
       <View style={st.cadre}>
+        {erreurBrouillon ? <Text accessibilityRole="alert" style={[T.bodyVariant, { color: C.error, padding: 16 }]}>{erreurBrouillon}</Text> : null}
         {route.nom === "ticket" ? (
           route.etape === "saisie" ? (
             <TicketTexteScreen
-              iaDisponible={iaPrete}
+              brouillon={brouillon}
+              onReprendre={() => setRoute({ nom: "ticket", etape: "validation" })}
+              onAbandonner={async () => { modifierBrouillon(null); await flushBrouillon(); }}
+              onFlush={flushBrouillon}
+              onTexte={(texte, magasin) => { if (brouillon?.etape === "validation" || (!brouillon && !texte.trim())) return; if (brouillon?.texte === texte && brouillon.magasin === magasin) return; modifierBrouillon({ version: 1, id: brouillon?.id ?? newId(), texte, magasin, etape: "texte", lignes: [], journalId: null, edition: editionVide() }); }}
+              iaDisponible={!supabaseConfigure || Boolean(session)}
               onRetour={() => setRoute({ nom: "stock" })}
               onAnalyser={analyserTexteTicket}
             />
           ) : (
             <ValidationTicketScreen
+              key={brouillon?.id ?? "vide"}
+              edition={brouillon?.edition ?? editionVide()}
+              onEdition={(edition) => { if (brouillon && JSON.stringify(brouillon.edition) !== JSON.stringify(edition)) modifierBrouillon({ ...brouillon, edition }); }}
+              onFlush={flushBrouillon}
               lignes={lignesTicket}
               magasin={ticketMagasin}
               onRetour={() => setRoute({ nom: "stock" })}
@@ -456,6 +507,7 @@ export default function App() {
               statut={`${heureCourte()} · Maison`}
               onDeconnexion={supabaseConfigure ? () => void supabase?.auth.signOut() : undefined}
             />
+            <Pressable onPress={() => router.push("/parametres")} accessibilityRole="button" style={{ alignSelf: "flex-end", paddingHorizontal: 16, paddingVertical: 8 }}><Text style={{ ...T.labelMd, color: C.primary }}>{iaPrete ? "IA disponible · Paramètres" : "Paramètres"}</Text></Pressable>
             {message ? (
               <View style={st.zoneBanniere}>
                 <Banniere texte={message} onFermer={() => setMessage(null)} />
@@ -465,10 +517,13 @@ export default function App() {
             {route.nom === "accueil" && (
               <AccueilScreen
                 stock={stock}
+                catalogue={catalogue}
+                onOuvrirLot={(id) => router.push({ pathname: "/produit", params: { id } })}
+                onAssistant={(message) => { if (message) conversation.setSaisie(message); router.navigate("/assistant"); }}
                 bientot={bientot}
                 liste={liste}
-                onCongeler={congeler}
-                onAjouterCourses={ajouterCourses}
+                onCongeler={securiser(congeler)}
+                onAjouterCourses={securiser(ajouterCourses)}
                 onOuvrirCourses={() => setRoute({ nom: "courses" })}
                 onOuvrirStock={(zone) => setRoute({ nom: "stock", zone })}
                 onScan={() => void ouvrirTicket()}
@@ -479,9 +534,12 @@ export default function App() {
 
             {route.nom === "stock" && (
               <StockScreen
+                key={route.zone ?? "stock"}
                 stock={stock}
-                zoneInitiale={route.zone ?? null}
-                onCycler={cyclerNiveau}
+                premiereAction={premiereAction}
+                vue={vueStock}
+                onVueChange={setVueStock}
+                onCycler={securiser(cyclerNiveau)}
                 onPhotoTicket={() => void ouvrirTicket()}
                 onAjouter={creerAuStock}
                 onDicter={dicter}
@@ -496,23 +554,25 @@ export default function App() {
                 stock={stock}
                 onCocher={cocher}
                 onDecocher={decocher}
+                onModifier={modifierCourses}
+                onModifierFond={modifierFond}
                 onAjouter={ajouterArticleListe}
                 onAjouterFond={ajouterFond}
-                onRetirerFond={retirerFond}
-                onBasculerDeclencheur={basculerFond}
+                onRetirerFond={securiser(retirerFond)}
+                onBasculerDeclencheur={securiser(basculerFond)}
               />
             )}
 
             {route.nom === "assistant" && (
               <AssistantScreen
                 contexte={contexteIA}
-                iaDisponible={iaPrete}
+                iaDisponible={!supabaseConfigure || Boolean(session)}
                 onAppliquerActions={appliquerActions}
                 onReponseIA={journaliserAssistant}
               />
             )}
 
-            <NavBas onglet={onglet} onChange={(o) => setRoute({ nom: o })} />
+            {!clavierVisible ? <NavBas onglet={onglet} onChange={(o) => setRoute({ nom: o })} /> : null}
           </>
         )}
       </View>

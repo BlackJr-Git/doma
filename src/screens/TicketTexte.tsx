@@ -1,14 +1,23 @@
-import { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { FormulaireDefilant } from "../ui/clavier";
+import { lirePhotoTicket } from "../features/ticket/ocr";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import type { BrouillonTicket } from "../db/repositories/brouillons";
+import { Bouton } from "../ui/formulaires";
 import { EnteteRetour } from "../ui/composants";
 import { C, F, R, S, T } from "../ui/theme";
 
 interface Props {
+  brouillon: BrouillonTicket | null;
+  onReprendre: () => void;
+  onAbandonner: () => Promise<void>;
+  onTexte: (texte: string, magasin: "supermarche" | "marche") => void;
+  onFlush: () => Promise<void>;
   iaDisponible: boolean;
   onRetour: () => void;
   /** Analyse le texte du ticket ; retourne un message d'erreur ou null si l'écran de validation est ouvert. */
-  onAnalyser: (texte: string) => Promise<string | null>;
+  onAnalyser: (texte: string, magasin: "supermarche" | "marche") => Promise<string | null>;
 }
 
 /**
@@ -16,10 +25,21 @@ interface Props {
  * colle le texte de son ticket de caisse : c'est ce texte réel qui part au
  * moteur IA, puis à l'écran de validation.
  */
-export function TicketTexteScreen({ iaDisponible, onRetour, onAnalyser }: Props) {
-  const [texte, setTexte] = useState("");
+export function TicketTexteScreen({ brouillon, onReprendre, onAbandonner, onTexte, onFlush, iaDisponible, onRetour, onAnalyser }: Props) {
+  const [texte, setTexte] = useState(brouillon?.texte ?? "");
+  const [magasin, setMagasin] = useState<"supermarche" | "marche">(brouillon?.magasin ?? "supermarche");
+  useEffect(() => { onTexte(texte, magasin); }, [texte, magasin, onTexte]);
+  useEffect(() => () => { void onFlush().catch(() => undefined); }, [onFlush]);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+
+  const photo = async (source: "camera" | "photos") => {
+    if (enCours) return;
+    setErreur(null); setEnCours(true);
+    try { const reconnu = await lirePhotoTicket(source); if (reconnu) setTexte(reconnu); }
+    catch (e) { setErreur(e instanceof Error ? e.message : "Lecture impossible."); }
+    finally { setEnCours(false); }
+  };
 
   const analyser = async () => {
     const contenu = texte.trim();
@@ -27,28 +47,32 @@ export function TicketTexteScreen({ iaDisponible, onRetour, onAnalyser }: Props)
     setErreur(null);
     setEnCours(true);
     try {
-      const message = await onAnalyser(contenu);
+      const message = await onAnalyser(contenu, magasin);
       if (message) setErreur(message);
     } finally {
       setEnCours(false);
     }
   };
 
+  if (brouillon?.etape === "validation") return <View style={{ flex: 1 }}><EnteteRetour titre="Ticket en cours" onRetour={onRetour} /><FormulaireDefilant contentContainerStyle={{ padding: S.page, gap: S.lg }}><Text style={T.headline}>Votre ticket vous attend</Text><Text style={T.bodyVariant}>{brouillon.lignes.length} articles et leurs corrections sont conservés sur cet appareil. Aucun nouvel import ne sera lancé automatiquement.</Text><Bouton texte="Reprendre la validation" onPress={onReprendre} /><Bouton texte="Abandonner ce brouillon" secondaire onPress={() => void onAbandonner().then(() => setTexte("")).catch((e) => setErreur(e instanceof Error ? e.message : "Abandon impossible."))} />{erreur ? <Text accessibilityRole="alert" style={T.bodyVariant}>{erreur}</Text> : null}</FormulaireDefilant></View>;
   return (
     <View style={{ flex: 1 }}>
       <EnteteRetour titre="Photo du ticket" droite="Texte" onRetour={onRetour} />
-      <ScrollView contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <FormulaireDefilant contentContainerStyle={st.contenu} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={{ gap: S.xs }}>
-          <Text style={T.display}>Texte du ticket</Text>
-          <Text style={T.bodyVariant}>
-            La lecture photo (OCR) n'est pas encore branchée. Collez ici le texte de votre ticket de caisse : Doma
-            reconnaît les articles, vous validez leurs zones, puis ils entrent dans le stock.
-          </Text>
+          <Text style={T.display}>Votre ticket de courses</Text>
+          <Text style={T.bodyVariant}>La photo est lue sur votre téléphone. Seul le texte reconnu est envoyé à l’assistant. Vérifiez-le si besoin, puis validez les articles avant de les ranger.</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: S.sm }}>
+            <Pressable disabled={enCours} onPress={() => void photo("camera")} style={st.bouton}><Text style={[T.labelLg, { color: C.onPrimary }]}>Photographier</Text></Pressable>
+            <Pressable disabled={enCours} onPress={() => void photo("photos")} style={st.bouton}><Text style={[T.labelLg, { color: C.onPrimary }]}>Importer une photo</Text></Pressable>
+          </View>
+          <Text style={T.labelMd}>Vous pouvez aussi coller ou saisir le texte ci-dessous.</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>{(["supermarche", "marche"] as const).map((m) => <Pressable key={m} accessibilityRole="radio" accessibilityState={{ checked: magasin === m }} onPress={() => setMagasin(m)} style={{ padding: 12, borderWidth: 1, borderRadius: 12, borderColor: magasin === m ? C.primary : C.outlineVariant }}><Text style={T.labelLg}>{m === "marche" ? "Marché" : "Supermarché"}{magasin === m ? " · sélectionné" : ""}</Text></Pressable>)}</View>
         </View>
 
         {!iaDisponible ? (
           <Text style={[T.labelMd, { color: C.warning }]}>
-            Moteur IA local hors ligne — lancez « npm run ai » dans le projet pour analyser le ticket.
+            Connectez-vous dans les paramètres pour analyser le texte avec l’IA.
           </Text>
         ) : null}
 
@@ -79,9 +103,9 @@ export function TicketTexteScreen({ iaDisponible, onRetour, onAnalyser }: Props)
         </Pressable>
 
         <Text style={T.labelMd}>
-          Rien n'est enregistré avant votre validation sur l'écran suivant.
+          Le texte et les corrections sont conservés en brouillon sur cet appareil. Aucun article n’entre en stock avant votre validation.
         </Text>
-      </ScrollView>
+      </FormulaireDefilant>
     </View>
   );
 }

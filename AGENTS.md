@@ -39,3 +39,15 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Project verification and data safety
+
+- This repository uses npm and package-lock.json. Run `npm test`, `npm run typecheck`, `npm run typecheck:server`, and `npx eslint App.tsx src tests server`; the server typecheck also covers test types. Vitest uses `node:sqlite` with isolated in-memory databases.
+- `npx expo export --platform web` checks Metro routing and bundling, not native runtime behavior. The web dev server config supplies the cross-origin isolation headers required by SQLite WASM.
+- Camera OCR (`rn-mlkit-ocr`, bundled Latin model), keyboard controller, speech recognition, and notifications require a new development build. Never claim these were tested on iOS/Android based on web or unit tests alone.
+- Do not edit migrations 001–005; subsequent schema changes are additive. Migration startup blocks populated V1/V2 databases before their historical purge scripts; device backup and a targeted non-destructive recovery must precede upgrading those installations.
+- Repository writes use `atomique`/`commande` from `src/db/transaction.ts`. Compound commands must pass their transaction handle to nested repositories rather than reopening a transaction on the base handle. Reads for a complete UI snapshot also wait on this queue.
+- The foyer is device-local and is not synchronized by signing in. Supabase sessions only authorize AI requests. Confirmations stay in memory across routes, are cleared on account or local foyer change, and are never replayed after restart.
+- Restores create a separate foyer and remap all references. `etat_app` stores the active foyer; use `getDatabasePourFoyer` for UI writes and invalidate in-flight work when switching. Never replace an existing foyer to restore a backup.
+- JSON backups are versioned, size-limited and validated in `src/db/repositories/sauvegardes.ts`; tokens, raw AI logs and executable pending actions are excluded. Technical SQLite recovery copies contain the whole database and are not JSON restore files.
+- Expo SDK 58 `File.write` is asynchronous: always await it, especially before allowing a migration after its safety copy. File sharing/import and local notifications still require physical-device verification.

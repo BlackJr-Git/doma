@@ -29,6 +29,9 @@ export interface Produit {
 
 export interface StockItem {
   id: string;
+  liste_course_id?: string | null;
+  revision?: number;
+  date_peremption_connue?: string | null;
   foyer_id: string;
   produit_id: string;
   zone: Zone;
@@ -49,6 +52,7 @@ export interface StockItem {
 
 export interface StockActif extends StockItem {
   nom: string;
+  duree_vie_congelateur_j?: number | null;
   categorie: string | null;
   type: TypeProduit;
 }

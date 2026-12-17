@@ -38,13 +38,11 @@ export function computePeremption(params: PeremptionParams): string | null {
         ? params.durees.congelateurJ
         : params.durees.placardJ;
 
-  if (duree == null) return null;
-
-  let peremption = addDays(params.dateEntree, duree);
+  let peremption = duree == null ? null : addDays(params.dateEntree, duree);
 
   if (params.dateOuverture && params.durees.ouvertJ != null) {
     const apresOuverture = addDays(params.dateOuverture, params.durees.ouvertJ);
-    if (apresOuverture < peremption) peremption = apresOuverture;
+    if (!peremption || apresOuverture < peremption) peremption = apresOuverture;
   }
 
   return peremption;

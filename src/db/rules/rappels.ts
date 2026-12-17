@@ -1,0 +1,52 @@
+import type { Preferences } from "../repositories/parametres";
+import type { ExceptionRappel } from "../repositories/rappels";
+import type { ListeCourse, StockActif } from "../types";
+
+export interface Rappel { cle: string; date: Date; titre: string; texte: string; destination: "/stock" | "/courses"; lots: string[]; raison?: string }
+const minutes = (heure: string) => { const [h, m] = heure.split(":").map(Number); return h * 60 + m; };
+export function pendantAbsence(date: Date, p: Preferences): boolean {
+  const debut = minutes(p.absenceDebut);
+  const fin = minutes(p.absenceFin);
+  const minute = date.getHours() * 60 + date.getMinutes();
+  if (debut === fin) return false;
+  if (debut < fin) return p.joursAbsence.includes(date.getDay()) && minute >= debut && minute < fin;
+  const veille = new Date(date); veille.setDate(veille.getDate() - 1);
+  return (minute >= debut && p.joursAbsence.includes(date.getDay())) || (minute < fin && p.joursAbsence.includes(veille.getDay()));
+}
+export function prochainHoraireAutorise(date: Date, p: Preferences): Date {
+  const resultat = new Date(date);
+  for (let i = 0; i < 8 * 24 * 60 && pendantAbsence(resultat, p); i++) resultat.setMinutes(resultat.getMinutes() + 1);
+  return resultat;
+}
+function aHeure(jour: Date, heure: string) {
+  const date = new Date(jour);
+  const [h, m] = heure.split(":").map(Number);
+  date.setHours(h, m, 0, 0);
+  return date;
+}
+export function calculerRappels(stock: StockActif[], liste: ListeCourse[], p: Preferences, maintenant = new Date(), dernierControle?: string | null, exceptions: ExceptionRappel[] = []): Rappel[] {
+  if (!p.notifications) return [];
+  const rappels: Rappel[] = [];
+  const disponibles = stock.filter((s) => s.statut === "actif" && !s.deleted_at && s.niveau !== "epuise");
+  const autorise = (lotId: string, type: ExceptionRappel["type"], date: Date) => {
+    const e = exceptions.find((e) => e.lotId === lotId && e.type === type);
+    return !e?.ignore && (!e?.reporteAu || Date.parse(e.reporteAu) <= date.getTime());
+  };
+  const cleJour = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  for (let j = 0; j < 7; j++) {
+    const jour = new Date(maintenant); jour.setDate(jour.getDate() + j);
+    const matin = prochainHoraireAutorise(aHeure(jour, p.rappelMatin), p);
+    const limite = matin.getTime() + 2 * 86400000;
+    const proches = disponibles.filter((s) => autorise(s.id, "peremption", matin) && s.zone !== "congelateur" && s.date_peremption_estimee && new Date(s.date_peremption_estimee).getTime() <= limite);
+    if (matin > maintenant && proches.length) rappels.push({ cle: `peremption:${cleJour(matin)}`, date: matin, titre: "À consommer bientôt", raison: "Ces lots ont une date de péremption connue ou estimée atteinte dans les deux jours.", texte: proches.map((s) => s.nom).slice(0, 5).join(", "), destination: "/stock", lots: proches.map((s) => s.id) });
+    let courses = aHeure(jour, p.rappelCourses);
+    if (!p.exceptionCourses) courses = prochainHoraireAutorise(courses, p);
+    if (courses > maintenant && (liste.length > p.seuilCourses || liste.some((l) => l.raison === "epuise" || (l.raison === "fond" && !disponibles.some((s) => s.produit_id === l.produit_id))))) {
+      rappels.push({ cle: `courses:${cleJour(courses)}`, date: courses, titre: "Un passage au magasin ?", raison: `Un indispensable est épuisé ou la liste dépasse ${p.seuilCourses} articles.`, texte: `${liste.length} article${liste.length > 1 ? "s" : ""} sur votre liste.`, destination: "/courses", lots: [] });
+    }
+    const soir = prochainHoraireAutorise(aHeure(jour, "18:30"), p);
+    const ancien = disponibles.find((s) => autorise(s.id, "controle", soir) && s.zone === "frigo" && soir.getTime() - new Date(s.date_entree).getTime() > 5 * 86400000);
+    if (ancien && dernierControle !== cleJour(soir) && soir > maintenant) rappels.push({ cle: `controle:${cleJour(soir)}`, date: soir, titre: "Une petite vérification", raison: "Ce lot est au frigo depuis plus de cinq jours. Il s’agit d’une vérification, pas d’une date limite.", texte: `Il vous reste ${ancien.nom.toLowerCase()} ?`, destination: "/stock", lots: [ancien.id] });
+  }
+  return [...new Map(rappels.map((r) => [r.cle, r])).values()].sort((a, b) => a.date.getTime() - b.date.getTime());
+}

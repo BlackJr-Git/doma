@@ -63,7 +63,7 @@ export function useDictee(langue = "fr-FR"): DicteeVocale {
   const moduleRef = useRef<ModuleDictee | null>(null);
   const avantEcoute = useRef("");
   const texteRef = useRef(texte);
-  texteRef.current = texte;
+  useEffect(() => { texteRef.current = texte; }, [texte]);
 
   useEffect(() => {
     let actif = true;
