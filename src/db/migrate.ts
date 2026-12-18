@@ -9,6 +9,7 @@ import { migration007 } from "./migrations/007_recettes";
 import { migration008 } from "./migrations/008_menus";
 import { migration009 } from "./migrations/009_finitions_v2";
 import { migration010 } from "./migrations/010_menage";
+import { migration011 } from "./migrations/011_astuces";
 
 export interface Migration {
   version: number;
@@ -27,6 +28,7 @@ export const MIGRATIONS: Migration[] = [
   { version: 8, sql: migration008 },
   { version: 9, sql: migration009 },
   { version: 10, sql: migration010 },
+  { version: 11, sql: migration011 },
 ];
 
 /**

@@ -50,7 +50,7 @@ async function compterContenu(db: NodeDb): Promise<Record<string, number>> {
 }
 
 describe("migrations Doma", () => {
-  it("crée le schéma local complet et passe user_version à 10", async () => {
+  it("crée le schéma local complet et passe user_version à 11", async () => {
     const db = createNodeDb();
     await runMigrations(db);
 
@@ -60,6 +60,7 @@ describe("migrations Doma", () => {
     expect(tables.map((t) => t.name)).toEqual([
       "allocations_repas",
       "annulations",
+      "astuces",
       "brouillons_recette",
       "brouillons_ticket",
       "contributions_courses",
@@ -91,7 +92,7 @@ describe("migrations Doma", () => {
     expect(views.map((v) => v.name)).toEqual(["v_bientot_perimes", "v_liste_triee", "v_stock_actif"]);
 
     const version = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version");
-    expect(version?.user_version).toBe(10);
+    expect(version?.user_version).toBe(11);
   });
 
   it("refuse d’écrire dans une base créée par une version future", async () => {
@@ -113,7 +114,7 @@ describe("migrations Doma", () => {
     await runMigrations(db);
     await runMigrations(db);
     const version = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version");
-    expect(version?.user_version).toBe(10);
+    expect(version?.user_version).toBe(11);
   });
 
   it("impose l'unicité du nom normalisé par foyer", async () => {

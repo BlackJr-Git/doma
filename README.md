@@ -37,7 +37,7 @@ Variables : `EXPO_PUBLIC_SUPABASE_URL` + `EXPO_PUBLIC_SUPABASE_KEY` (clé publis
 
 ```bash
 # Déployer les fonctions (token dans SUPABASE_ACCESS_TOKEN)
-npx supabase functions deploy sante analyser-ticket interpreter-dictee assistant analyser-recette proposer-recettes --project-ref tvpjnxkyhkulcdvbkulp --use-api
+npx supabase functions deploy sante analyser-ticket interpreter-dictee assistant analyser-recette proposer-recettes astuce --project-ref tvpjnxkyhkulcdvbkulp --use-api
 # Secrets du projet (DEEPSEEK_API_KEY, DEEPSEEK_MODEL, DEEPSEEK_BASE_URL)
 npx supabase secrets set --env-file server/.env --project-ref tvpjnxkyhkulcdvbkulp
 ```
@@ -123,6 +123,12 @@ tests/                   # vitest
 - Chaque proposition est relue avant ajout : « Ajouter à mes recettes » crée la recette (source `ia`, ingrédients réassociés aux produits du foyer quand le nom correspond) puis ouvre sa fiche.
 - Fonction IA `proposer-recettes` : route locale `/api/proposer-recettes` + Edge Function `supabase/functions/proposer-recettes` (quota 1 appel comme les autres fonctions IA).
 
+## Astuces IA
+
+- L’astuce affichée dans l’onglet **Stock** (« Astuce Doma ») est rédigée par l’IA à partir d’un contexte compact : mois/année, répartition du stock par zone, produits urgents (péremption ≤ 3 jours), produits bas ou épuisés, nombre de repas planifiés et les 5 dernières astuces (pour ne pas se répéter).
+- Période : **24 h**. La dernière astuce est stockée dans la table locale `astuces` (migration 011, 20 max par foyer) et réaffichée hors ligne ; une nouvelle est demandée en arrière-plan quand la période est écoulée, ou immédiatement via le bouton « Demander une nouvelle astuce ».
+- Fonction IA `astuce` : route locale `/api/astuce` + Edge Function `supabase/functions/astuce` (quota 1 appel comme les autres fonctions IA) ; schémas et prompt dans `server/astuces.ts` et `supabase/functions/_shared/astuces.ts`.
+
 ## Notifications du ménage
 
 - `calculerRappelsMenage` (dans `rules/rappels.ts`) programme la séance proposée : soirs de semaine à 19 h (après le retour), week-end à 10 h, décalée si la plage d’absence couvre l’horaire ; rien si la séance est vide ou le mode minimum ne retient aucune tâche. Destination : onglet `/menage`.
@@ -130,7 +136,7 @@ tests/                   # vitest
 
 ## Reste à faire
 
-- [ ] Déployer l’Edge Function `proposer-recettes` sur le projet Supabase (commande ci-dessus) — en attendant, l’onglet Idées de plats passe par le serveur local `npm run ai` en développement
+- [ ] Déployer les Edge Functions `proposer-recettes` et `astuce` sur le projet Supabase (commande ci-dessus) — en attendant, Idées de plats et Astuce Doma passent par le serveur local `npm run ai` en développement
 - [ ] Build/TestFlight à regenerer pour le store quand demandé
 
 ## Limites connues

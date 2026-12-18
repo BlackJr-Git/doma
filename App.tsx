@@ -536,6 +536,8 @@ export function DomaPage() {
 
             {route.nom === "stock" && (
               <StockScreen
+                foyerId={foyerCourant}
+                iaDisponible={!supabaseConfigure || Boolean(session)}
                 planning={menus}
                 key={route.zone ?? "stock"}
                 stock={stock}

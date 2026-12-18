@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { router } from "expo-router";
 import type { Planning } from "../db/repositories/menus";
 import { ReservationsLot, indexerReservationsParLot } from "./ReservationsLot";
 import { FormulaireDefilant } from "../ui/clavier";
 import {
+  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
@@ -20,16 +21,21 @@ import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import ReceiptTextIcon from "@hugeicons/core-free-icons/ReceiptTextIcon";
 import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import TipsIcon from "@hugeicons/core-free-icons/TipsIcon";
+import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
 
 import type { Niveau, StockActif, Zone } from "../db/types";
 import { filtrerStock, trierStock, type VueStock } from "../db/rules/recherche";
 import { Champ } from "../ui/formulaires";
 import { useDictee } from "../features/voice/useDictee";
+import { useAstuce } from "../features/astuces/useAstuce";
+import { LIBELLES_CATEGORIE_ASTUCE } from "../db/rules/astuces";
 import { Chip, ChipAction } from "../ui/composants";
 import { C, F, O, R, S, T, ZONE_STYLE } from "../ui/theme";
 import { echeanceConsommation, joursAvant, libelleQuantite, libelleZone } from "../ui/format";
 
 interface Props {
+  foyerId: string;
+  iaDisponible: boolean;
   planning: Planning;
   stock: StockActif[];
   premiereAction?: string;
@@ -53,7 +59,7 @@ const NIVEAUX: Record<Niveau, { label: string; couleur: string; fond: string }> 
   epuise: { label: "Plus rien", couleur: C.onSurfaceVariant, fond: C.surfaceContainer },
 };
 
-export function StockScreen({ planning, premiereAction, stock, vue, onVueChange, onCycler, onPhotoTicket, onAjouter, onDicter }: Props) {
+export function StockScreen({ foyerId, iaDisponible, planning, premiereAction, stock, vue, onVueChange, onCycler, onPhotoTicket, onAjouter, onDicter }: Props) {
   const reserves = useMemo(() => indexerReservationsParLot(planning), [planning]);
   const soumissionRef = useRef(false);
   const { zone, recherche, filtre } = vue;
@@ -89,6 +95,25 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
   const items = trierStock(filtrerStock(stock.filter((s) => s.zone === zone), recherche, filtre));
   const zoneCourante = ZONES.find((z) => z.cle === zone)!;
   const zs = ZONE_STYLE[zone];
+
+  // Contexte compact envoyé à l'IA pour une astuce adaptée au foyer (aucune donnée sensible).
+  const contexteAstuce = useCallback(() => {
+    const maintenant = new Date();
+    const compter = (z: Zone) => stock.filter((s) => s.zone === z).length;
+    return {
+      mois: maintenant.toLocaleDateString("fr-FR", { month: "long" }),
+      annee: maintenant.getFullYear(),
+      zones: { frigo: compter("frigo"), congelateur: compter("congelateur"), placard: compter("placard") },
+      produits_urgents: stock
+        .filter((s) => s.zone !== "congelateur" && s.niveau !== "epuise" && s.date_peremption_estimee && joursAvant(s.date_peremption_estimee) <= 3)
+        .map((s) => s.nom)
+        .slice(0, 6),
+      produits_bas: stock.filter((s) => s.niveau === "bas").map((s) => s.nom).slice(0, 6),
+      produits_epuises: stock.filter((s) => s.niveau === "epuise").map((s) => s.nom).slice(0, 6),
+      nb_repas_planifies: planning.repas.filter((r) => r.statut !== "annule").length,
+    };
+  }, [stock, planning]);
+  const { astuce, chargement: astuceEnChargement, erreur: astuceErreur, rafraichir: rafraichirAstuce } = useAstuce(foyerId, iaDisponible, contexteAstuce);
 
   const soumettreDictee = async () => {
     const texte = phrase.trim();
@@ -278,14 +303,48 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
         })}
       </View>
 
-      {/* Astuce rangement */}
-      <View style={st.astuce}>
-        <HugeiconsIcon icon={TipsIcon} size={20} color={C.secondary} strokeWidth={1.8} />
-        <Text style={[T.bodyVariant, { flex: 1, color: C.onSurfaceVariant }]}>
-          <Text style={[T.titleSm, { color: C.onSurface }]}>Astuce rangement : </Text>
-          gardez la coriandre et le persil dans un verre d’eau au frigo pour qu’ils tiennent plus longtemps.
-        </Text>
-      </View>
+      {/* Astuce Doma — générée par IA et renouvelée chaque jour */}
+      {astuce || iaDisponible ? (
+        <View style={st.astuce}>
+          <HugeiconsIcon icon={TipsIcon} size={20} color={C.secondary} strokeWidth={1.8} />
+          <View style={{ flex: 1, gap: S.xs }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm, flexWrap: "wrap" }}>
+              <Text style={[T.titleSm, { color: C.onSurface }]}>Astuce Doma</Text>
+              {astuce ? (
+                <View style={st.tagAstuce}>
+                  <Text style={[T.labelMd, { color: C.secondary, fontFamily: F.semibold }]}>
+                    {LIBELLES_CATEGORIE_ASTUCE[astuce.categorie]}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            {astuce ? (
+              <Text style={[T.bodyVariant, { color: C.onSurfaceVariant }]}>{astuce.texte}</Text>
+            ) : (
+              <Text style={T.bodyVariant}>
+                {astuceEnChargement ? "Doma prépare une astuce pour votre foyer…" : "Votre astuce du jour arrive bientôt."}
+              </Text>
+            )}
+            {astuceErreur ? <Text style={[T.labelMd, { color: C.error }]}>{astuceErreur}</Text> : null}
+          </View>
+          {iaDisponible ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Demander une nouvelle astuce"
+              disabled={astuceEnChargement}
+              onPress={() => void rafraichirAstuce()}
+              hitSlop={6}
+              style={({ pressed }) => [st.boutonAstuce, pressed && { opacity: 0.7 }]}
+            >
+              {astuceEnChargement ? (
+                <ActivityIndicator size="small" color={C.secondary} />
+              ) : (
+                <HugeiconsIcon icon={Refresh01Icon} size={17} color={C.secondary} strokeWidth={1.9} />
+              )}
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Zone courante */}
       <View style={{ gap: S.md }}>
@@ -434,8 +493,26 @@ const st = StyleSheet.create({
     backgroundColor: C.secondaryTint,
     borderWidth: 1,
     borderColor: C.zonePlacardBord,
-    borderRadius: R.lg,
+    borderRadius: R.carte,
     padding: S.md,
+  },
+  tagAstuce: {
+    paddingHorizontal: S.sm,
+    paddingVertical: 2,
+    borderRadius: R.full,
+    backgroundColor: C.surfaceLowest,
+    borderWidth: 1,
+    borderColor: C.zonePlacardBord,
+  },
+  boutonAstuce: {
+    width: 38,
+    height: 38,
+    borderRadius: R.full,
+    backgroundColor: C.surfaceLowest,
+    borderWidth: 1,
+    borderColor: C.zonePlacardBord,
+    alignItems: "center",
+    justifyContent: "center",
   },
   liste: {
     backgroundColor: C.surfaceLowest,

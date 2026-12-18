@@ -12,6 +12,7 @@ import type { ActionIA } from "../../../server/schemas";
 import type { ZodType } from "zod";
 import { requeteRecetteSchema, reponseRecetteSchema } from "../../../server/recettes";
 import { requetePropositionsSchema, reponsePropositionsSchema } from "../../../server/propositions";
+import { requeteAstuceSchema, reponseAstuceSchema, type ReponseAstuce } from "../../../server/astuces";
 
 function validerReponse<T>(schema: ZodType<T>, brut: unknown): T {
   const resultat = schema.safeParse(brut);
@@ -197,4 +198,12 @@ export async function proposerRecettes(contexte: Record<string, unknown>): Promi
   const requete = requetePropositionsSchema.parse({ contexte });
   const reponse = validerReponse(reponsePropositionsSchema, await postIA<unknown>("proposer-recettes", "/api/proposer-recettes", requete));
   return { propositions: reponse.propositions };
+}
+
+export type { CategorieAstuce } from "../../../server/astuces";
+
+/** Astuce de gouvernante générée par IA à partir du contexte du foyer. */
+export async function demanderAstuce(contexte: Record<string, unknown>): Promise<ReponseAstuce> {
+  const requete = requeteAstuceSchema.parse({ contexte });
+  return validerReponse(reponseAstuceSchema, await postIA<unknown>("astuce", "/api/astuce", requete, 30000));
 }
