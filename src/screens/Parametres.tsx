@@ -3,6 +3,7 @@ import { Linking, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View
 import { router } from "expo-router";
 
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
+import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowUp01Icon from "@hugeicons/core-free-icons/ArrowUp01Icon";
 import BbqGrillIcon from "@hugeicons/core-free-icons/BbqGrillIcon";
@@ -32,13 +33,14 @@ import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
 import Settings02Icon from "@hugeicons/core-free-icons/Settings02Icon";
 import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
+import UserRemove01Icon from "@hugeicons/core-free-icons/UserRemove01Icon";
 
 import { getDatabasePourFoyer } from "../db/client";
 import type { Preferences, Rayon } from "../db/repositories/parametres";
 import { preferencesSchema } from "../db/repositories/parametres";
 import { lirePreferencesCuisine, sauverPreferencesCuisine, type PreferencesCuisine } from "../db/repositories/preferencesCuisine";
 import { autoriserNotifications } from "../features/notifications";
-import { supabase } from "../features/auth/supabase";
+import { supabase, supprimerCompte } from "../features/auth/supabase";
 import { FormulaireDefilant } from "../ui/clavier";
 import { Chip, EnteteRetour } from "../ui/composants";
 import { Bouton, Champ } from "../ui/formulaires";
@@ -156,6 +158,10 @@ export function ParametresScreen({ foyerId, rappels, preferences, rayons, connec
   const [enCours, setEnCours] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  const [confirmationSuppression, setConfirmationSuppression] = useState(false);
+  const [suppressionEnCours, setSuppressionEnCours] = useState(false);
+  const [erreurSuppression, setErreurSuppression] = useState<string | null>(null);
+
   const [cuisine, setCuisine] = useState<PreferencesCuisine | null>(null);
   const [equipements, setEquipements] = useState<string[]>([]);
   const [autres, setAutres] = useState("");
@@ -218,6 +224,20 @@ export function ParametresScreen({ foyerId, rappels, preferences, rayons, connec
     }
   };
 
+  const supprimerMonCompte = async () => {
+    setErreurSuppression(null);
+    setSuppressionEnCours(true);
+    try {
+      await supprimerCompte();
+      setConfirmationSuppression(false);
+      router.navigate("/");
+    } catch (e) {
+      setErreurSuppression(e instanceof Error ? e.message : "Suppression du compte impossible.");
+    } finally {
+      setSuppressionEnCours(false);
+    }
+  };
+
   return (
     <View style={{ flex: 1 }}>
       <EnteteRetour titre="Paramètres" onRetour={() => router.navigate("/")} />
@@ -261,6 +281,58 @@ export function ParametresScreen({ foyerId, rappels, preferences, rayons, connec
               else router.push("/connexion");
             }}
           />
+          {connecte ? (
+            <>
+              <Separateur />
+              <LigneLien
+                icone={UserRemove01Icon}
+                titre="Supprimer mon compte"
+                sousTitre="Efface le compte IA et son quota ; le foyer reste sur ce téléphone"
+                ton="danger"
+                onPress={() => {
+                  setErreurSuppression(null);
+                  setMessage(null);
+                  setConfirmationSuppression(true);
+                }}
+              />
+              {confirmationSuppression ? (
+                <View style={st.confirmation}>
+                  <View style={{ flexDirection: "row", gap: S.sm, alignItems: "flex-start" }}>
+                    <HugeiconsIcon icon={Alert02Icon} size={18} color={C.error} strokeWidth={1.9} />
+                    <View style={{ flex: 1, gap: S.xs }}>
+                      <Text style={[T.titleSm, { color: C.error }]}>Supprimer définitivement votre compte ?</Text>
+                      <Text style={T.labelMd}>
+                        Adresse e-mail, identifiants et compteur d’appels IA seront effacés. Le stock, les courses, les recettes et les menus de ce téléphone ne sont pas supprimés.
+                      </Text>
+                    </View>
+                  </View>
+                  {erreurSuppression ? <Text accessibilityRole="alert" style={[T.labelMd, { color: C.error }]}>{erreurSuppression}</Text> : null}
+                  <View style={{ flexDirection: "row", gap: S.sm }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={suppressionEnCours}
+                      onPress={() => {
+                        setConfirmationSuppression(false);
+                        setErreurSuppression(null);
+                      }}
+                      style={({ pressed }) => [st.boutonConfirmer, { backgroundColor: C.surfaceLowest, borderColor: C.outlineVariant, borderWidth: 1 }, pressed && { opacity: 0.8 }]}
+                    >
+                      <Text style={[T.labelLg, { color: C.primary }]}>Annuler</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Supprimer définitivement le compte"
+                      disabled={suppressionEnCours}
+                      onPress={() => void supprimerMonCompte()}
+                      style={({ pressed }) => [st.boutonConfirmer, { backgroundColor: C.error }, (pressed || suppressionEnCours) && { opacity: 0.8 }]}
+                    >
+                      <Text style={[T.labelLg, { color: "#FFFFFF" }]}>{suppressionEnCours ? "Suppression…" : "Supprimer définitivement"}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
+            </>
+          ) : null}
         </Section>
 
         {/* Électroménagers */}
@@ -661,6 +733,25 @@ const st = StyleSheet.create({
     backgroundColor: C.surfaceLow,
     alignItems: "center",
     justifyContent: "center",
+  },
+  confirmation: {
+    margin: S.md,
+    marginTop: 0,
+    padding: S.md,
+    gap: S.md,
+    borderRadius: R.md,
+    borderWidth: 1,
+    borderColor: "#F0C9C5",
+    backgroundColor: C.errorTint,
+  },
+  boutonConfirmer: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: S.md,
+    paddingVertical: S.sm,
+    borderRadius: R.md,
   },
   feedback: {
     flexDirection: "row",

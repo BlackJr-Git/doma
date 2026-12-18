@@ -37,7 +37,7 @@ Variables : `EXPO_PUBLIC_SUPABASE_URL` + `EXPO_PUBLIC_SUPABASE_KEY` (clé publis
 
 ```bash
 # Déployer les fonctions (token dans SUPABASE_ACCESS_TOKEN)
-npx supabase functions deploy sante analyser-ticket interpreter-dictee assistant analyser-recette proposer-recettes astuce --project-ref tvpjnxkyhkulcdvbkulp --use-api
+npx supabase functions deploy sante analyser-ticket interpreter-dictee assistant analyser-recette proposer-recettes astuce supprimer-compte --project-ref tvpjnxkyhkulcdvbkulp --use-api
 # Secrets du projet (DEEPSEEK_API_KEY, DEEPSEEK_MODEL, DEEPSEEK_BASE_URL)
 npx supabase secrets set --env-file server/.env --project-ref tvpjnxkyhkulcdvbkulp
 ```

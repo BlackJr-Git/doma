@@ -23,3 +23,26 @@ export async function sessionCourante(): Promise<Session | null> {
   const { data } = await supabase.auth.getSession();
   return data.session ?? null;
 }
+
+/**
+ * Supprime définitivement le compte de l'utilisateur connecté (Edge Function `supprimer-compte`),
+ * puis ferme la session locale. Les données du foyer restent sur l'appareil.
+ */
+export async function supprimerCompte(): Promise<void> {
+  if (!supabase) throw new Error("La suppression du compte nécessite une connexion.");
+  const { error } = await supabase.functions.invoke("supprimer-compte", { method: "POST" });
+  if (error) {
+    let message = error.message;
+    const contexte = (error as { context?: Response }).context;
+    if (contexte && typeof contexte.json === "function") {
+      try {
+        const corps = (await contexte.json()) as { error?: string };
+        if (corps?.error) message = corps.error;
+      } catch {
+        // Réponse non JSON : on garde le message d'origine.
+      }
+    }
+    throw new Error(message || "Suppression du compte impossible.");
+  }
+  await supabase.auth.signOut();
+}
