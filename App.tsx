@@ -473,7 +473,7 @@ export function DomaPage() {
     }} /></SafeAreaView>;
   }
   if (chemin === "/sauvegardes") return <SafeAreaView style={st.ecran}><SauvegardesScreen foyerId={foyerCourant} onActiver={activerFoyer} /></SafeAreaView>;
-  if (chemin === "/parametres") return <SafeAreaView style={st.ecran}><ParametresScreen rappels={<GestionRappels stock={stock} liste={liste} preferences={preferences} exceptions={exceptions} onException={async (e) => { const { db, foyerId } = await getDatabasePourFoyer(foyerCourant); await changerException(db, foyerId, e); await rafraichir(); }} />} preferences={preferences} rayons={rayons} connecte={Boolean(session)} onSauver={sauverReglages} /></SafeAreaView>;
+  if (chemin === "/parametres") return <SafeAreaView style={st.ecran}><ParametresScreen foyerId={foyerCourant} onChangement={rafraichir} rappels={<GestionRappels stock={stock} liste={liste} preferences={preferences} exceptions={exceptions} onException={async (e) => { const { db, foyerId } = await getDatabasePourFoyer(foyerCourant); await changerException(db, foyerId, e); await rafraichir(); }} />} preferences={preferences} rayons={rayons} connecte={Boolean(session)} onSauver={sauverReglages} /></SafeAreaView>;
 
   const onglet: Onglet = route.nom === "ticket" || route.nom === "gaspillage" ? "stock" : route.nom;
 

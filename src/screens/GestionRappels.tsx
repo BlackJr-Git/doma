@@ -25,7 +25,7 @@ export function GestionRappels({ stock, liste, preferences, exceptions, onExcept
     catch (e) { setErreur(e instanceof Error ? e.message : "Le rappel n’a pas été modifié."); }
     finally { verrouRef.current = false; setOccupe(false); }
   };
-  return <View style={{ gap: S.md }}><Text style={T.headline}>Vos prochains rappels</Text>
+  return <View style={{ gap: S.md }}>
     <Text style={T.bodyVariant}>{!preferences.notifications ? "Rappels désactivés dans Doma." : statut?.autorisation ?? "Vérification de l’autorisation…"}</Text>
     {prochain ? <View style={{ gap: S.sm }}><Text style={T.titleSm}>{prochain.titre}</Text><Text style={T.bodyVariant}>{prochain.date.toLocaleString("fr-FR")} · {statut?.ids.includes(`doma:${prochain.cle}`) ? "Présent dans la programmation du téléphone" : "Prévu selon vos réglages ; programmation non confirmée"}</Text><Text style={T.bodyVariant}>{prochain.raison}</Text>{prochain.lots.map((id) => <View key={id} style={{ gap: S.xs }}><Text style={T.labelLg}>{stock.find((s) => s.id === id)?.nom ?? "Lot concerné"}</Text><Bouton texte="Me rappeler demain" secondaire disabled={occupe} onPress={() => {
       const date = new Date(); date.setDate(date.getDate() + 1);
