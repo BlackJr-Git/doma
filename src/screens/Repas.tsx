@@ -68,7 +68,7 @@ export function RepasScreen({ foyerId, planning, stock, catalogue, iaDisponible,
 }
 
 const st = StyleSheet.create({
-  zoneBarre: { paddingHorizontal: S.page, paddingTop: S.sm, paddingBottom: S.xs, backgroundColor: C.surface },
+  zoneBarre: { paddingHorizontal: S.page, paddingTop: S.sm, paddingBottom: S.sm, backgroundColor: C.surfaceLowest, borderBottomWidth: 1, borderBottomColor: C.hairline },
   barre: { flexDirection: "row", gap: S.xs, backgroundColor: C.surfaceContainer, borderRadius: R.md, padding: S.xs },
   segment: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: R.sm },
   segmentActif: { backgroundColor: C.primary },

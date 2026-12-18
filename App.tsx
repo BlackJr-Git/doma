@@ -591,7 +591,7 @@ export function DomaPage() {
 }
 
 const st = StyleSheet.create({
-  ecran: { flex: 1, backgroundColor: C.surface },
+  ecran: { flex: 1, backgroundColor: C.surfaceLowest },
   centre: { alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
   cadre: {
     flex: 1,
