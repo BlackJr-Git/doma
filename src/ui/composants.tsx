@@ -246,7 +246,7 @@ const st = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.outlineVariant,
   },
-  toastZone: { position: "absolute", left: S.lg, right: S.lg, bottom: 84, alignItems: "center" },
+  toastZone: { position: "absolute", left: S.lg, right: S.lg, top: S.md, alignItems: "center" },
   toast: {
     width: "100%",
     maxWidth: 420,

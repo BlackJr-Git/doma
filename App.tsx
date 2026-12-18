@@ -73,7 +73,7 @@ import { StockScreen } from "./src/screens/Stock";
 import { TicketTexteScreen } from "./src/screens/TicketTexte";
 import { ValidationTicketScreen } from "./src/screens/ValidationTicket";
 import { Entete, NavBas, Toast, type Onglet } from "./src/ui/composants";
-import { C, F, T } from "./src/ui/theme";
+import { C, F, O, T } from "./src/ui/theme";
 import { heureCourte } from "./src/ui/format";
 import { RepasScreen } from "./src/screens/Repas";
 
@@ -389,7 +389,7 @@ function AnnulationCourante() {
     return () => clearTimeout(timer);
   }, [annulation, setAnnulation]);
   if (!annulation) return null;
-  return <View accessibilityLiveRegion="polite" style={{ position: "absolute", left: 16, right: 16, bottom: 86, padding: 16, gap: 8, borderRadius: 12, backgroundColor: C.primary }}><Text style={[T.labelLg, { color: C.onPrimary }]}>Action enregistrée</Text><Pressable accessibilityRole="button" disabled={occupe} onPress={() => { if (verrouRef.current) return; verrouRef.current = true; setOccupe(true); void getDatabase().then(({ db }) => annulerAction(db, foyerCourant, annulation.id)).then(rafraichir).then(() => setMessage("Action annulée.")).catch((e) => setMessage(e instanceof Error ? e.message : "Annulation impossible.")).finally(() => { verrouRef.current = false; setOccupe(false); setAnnulation(null); }); }} style={{ paddingVertical: 12 }}><Text style={[T.labelLg, { color: C.onPrimary }]}>{occupe ? "Annulation…" : "Annuler"}</Text></Pressable></View>;
+  return <View accessibilityLiveRegion="polite" style={{ position: "absolute", left: 16, right: 16, top: 12, padding: 16, gap: 8, borderRadius: 12, backgroundColor: C.primary, ...O.flottant }}><Text style={[T.labelLg, { color: C.onPrimary }]}>Action enregistrée</Text><Pressable accessibilityRole="button" disabled={occupe} onPress={() => { if (verrouRef.current) return; verrouRef.current = true; setOccupe(true); void getDatabase().then(({ db }) => annulerAction(db, foyerCourant, annulation.id)).then(rafraichir).then(() => setMessage("Action annulée.")).catch((e) => setMessage(e instanceof Error ? e.message : "Annulation impossible.")).finally(() => { verrouRef.current = false; setOccupe(false); setAnnulation(null); }); }} style={{ paddingVertical: 12 }}><Text style={[T.labelLg, { color: C.onPrimary }]}>{occupe ? "Annulation…" : "Annuler"}</Text></Pressable></View>;
 }
 
 export function DomaPage() {
