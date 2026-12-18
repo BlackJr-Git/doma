@@ -21,6 +21,8 @@ import {
 } from "react-native";
 
 import { StatusBar } from "expo-status-bar";
+import * as SplashScreen from "expo-splash-screen";
+import { EcranChargement } from "./src/ui/EcranChargement";
 import { useFonts } from "expo-font";
 import type { Session } from "@supabase/supabase-js";
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from "@expo-google-fonts/dm-sans";
@@ -361,6 +363,10 @@ function useDomaState() {
   return { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, retirerArticleListe, modifierFond, vueStock, setVueStock, annulation, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, tachesMenage, modeMenage, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant };
 }
 
+// Le splash natif (bleu nuit + logo) reste affiché jusqu’au premier rendu React,
+// puis laisse place à l’écran de préparation animé (même fond, même logo).
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
 const DomaContext = createContext<ReturnType<typeof useDomaState> | null>(null);
 
 export function useDoma() {
@@ -370,6 +376,12 @@ export function useDoma() {
 }
 
 export default function App() {
+  useEffect(() => {
+    const tache = requestAnimationFrame(() => {
+      void SplashScreen.hideAsync().catch(() => {});
+    });
+    return () => cancelAnimationFrame(tache);
+  }, []);
   return <SafeAreaProvider><KeyboardProvider><ConversationProvider><FoyerProvider /></ConversationProvider></KeyboardProvider></SafeAreaProvider>;
 }
 
@@ -414,25 +426,11 @@ export function DomaPage() {
   useEffect(() => { if (!chargement && !erreur && !demarrage.termine && chemin !== "/demarrage" && chemin !== "/connexion") router.replace("/demarrage"); }, [chargement, erreur, demarrage.termine, chemin]);
   const securiser = <A extends unknown[],>(action: (...args: A) => Promise<unknown>) => async (...args: A): Promise<void> => { await action(...args).catch(() => undefined); };
   if ((!policesPretes && !erreurPolice) || chargement) {
-    return (
-      <SafeAreaView style={[st.ecran, st.centre]}>
-        <ActivityIndicator color={C.primary} />
-        <Text style={{ fontFamily: F.regular, fontSize: 14, color: C.onSurfaceVariant }}>
-          Préparation du foyer…
-        </Text>
-      </SafeAreaView>
-    );
+    return <EcranChargement message="Préparation du foyer…" />;
   }
 
   if (chemin === "/connexion" && supabaseConfigure && !authPrete) {
-    return (
-      <SafeAreaView style={[st.ecran, st.centre]}>
-        <ActivityIndicator color={C.primary} />
-        <Text style={{ fontFamily: F.regular, fontSize: 14, color: C.onSurfaceVariant }}>
-          Connexion…
-        </Text>
-      </SafeAreaView>
-    );
+    return <EcranChargement message="Connexion…" />;
   }
 
   if (chemin === "/connexion") {
