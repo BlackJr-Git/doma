@@ -9,6 +9,7 @@ import { ASSISTANT_SYSTEM, DICTEE_SYSTEM, TICKET_SYSTEM } from "./prompts";
 import { normaliserActions } from "./actions";
 import { reponseAssistantSchema, reponseDicteeSchema, reponseTicketSchema } from "./schemas";
 import { RECETTE_SYSTEM, requeteRecetteSchema, reponseRecetteSchema } from "./recettes";
+import { PROPOSITIONS_SYSTEM, reponsePropositionsSchema, requetePropositionsSchema } from "./propositions";
 
 // Charge server/.env (chemin relatif à ce fichier, quel que soit le cwd).
 try {
@@ -86,6 +87,16 @@ const serveur = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/analyser-recette") {
       const body = requeteRecetteSchema.parse(await lireCorps(req));
       const reponse = await demanderJson(reponseRecetteSchema, [{ role: "system", content: RECETTE_SYSTEM }, { role: "user", content: JSON.stringify(body) }]);
+      json(res, 200, reponse);
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/proposer-recettes") {
+      const body = requetePropositionsSchema.parse(await lireCorps(req));
+      const reponse = await demanderJson(reponsePropositionsSchema, [
+        { role: "system", content: PROPOSITIONS_SYSTEM },
+        { role: "user", content: JSON.stringify(body.contexte) },
+      ], { temperature: 0.7 });
       json(res, 200, reponse);
       return;
     }

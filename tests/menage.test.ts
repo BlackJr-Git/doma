@@ -30,6 +30,8 @@ import {
   type ContexteMenage,
 } from "../src/db/rules/menage";
 import type { TacheMenage } from "../src/db/types";
+import { calculerRappelsMenage } from "../src/db/rules/rappels";
+import { preferencesDefaut } from "../src/db/repositories/parametres";
 
 function tache(partiel: Partial<TacheMenage> = {}): TacheMenage {
   return {
@@ -182,5 +184,47 @@ describe("Ménage : base réelle", () => {
     const aliment = await upsertProduit(db, foyer, { nom: "Lait", zoneConseillee: "frigo" });
     await expect(creerTache(db, foyer, { nom: "Test", piece: "Cuisine", frequenceJours: 7, dureeMin: 5, essentielle: false, produitId: aliment })).rejects.toThrow("produit ménager");
     await expect(creerTache(db, foyer, { nom: "", piece: "Cuisine", frequenceJours: 7, dureeMin: 5, essentielle: false, produitId: null })).rejects.toThrow();
+  });
+});
+
+describe("Rappels du ménage", () => {
+  const p = { ...preferencesDefaut, notifications: true };
+  const taches = [
+    tache({ id: "a", nom: "Ranger la cuisine", essentielle: 1, duree_min: 10, frequence_jours: 1 }),
+    tache({ id: "b", nom: "Nettoyer le frigo", essentielle: 0, duree_min: 20, frequence_jours: 30 }),
+  ];
+  it("ne planifie rien si les notifications sont désactivées ou sans tâche", () => {
+    expect(calculerRappelsMenage(taches, { ...p, notifications: false }, "normal", ctx, new Date(2026, 11, 16, 7, 0))).toEqual([]);
+    expect(calculerRappelsMenage([], p, "normal", ctx, new Date(2026, 11, 16, 7, 0))).toEqual([]);
+  });
+  it("propose un rappel le soir en semaine, à 19 h, vers l’onglet Ménage", () => {
+    const rappels = calculerRappelsMenage(taches, p, "normal", ctx, new Date(2026, 11, 16, 7, 0));
+    const soir = rappels.find((r) => r.cle === "menage:2026-12-16")!;
+    expect(soir).toBeDefined();
+    expect(soir.destination).toBe("/menage");
+    expect(soir.date.getHours()).toBe(19);
+    expect(soir.texte).toContain("Ranger la cuisine");
+    expect(soir.texte).toMatch(/min/);
+    expect(rappels.every((r) => r.date.getTime() > new Date(2026, 11, 16, 7, 0).getTime())).toBe(true);
+  });
+  it("planifie une séance plus longue le samedi à 10 h", () => {
+    const rappels = calculerRappelsMenage(taches, p, "normal", ctx, new Date(2026, 11, 19, 7, 0));
+    const weekEnd = rappels.find((r) => r.cle === "menage:2026-12-19")!;
+    expect(weekEnd.date.getHours()).toBe(10);
+    expect(weekEnd.titre).toContain("week-end");
+    expect(weekEnd.texte).toContain("Nettoyer le frigo");
+  });
+  it("en mode minimum, n’annonce que les tâches essentielles", () => {
+    const rappels = calculerRappelsMenage(taches, p, "minimum", ctx, new Date(2026, 11, 16, 7, 0));
+    const soir = rappels.find((r) => r.cle === "menage:2026-12-16")!;
+    expect(soir.texte).toContain("Ranger la cuisine");
+    expect(soir.texte).not.toContain("Nettoyer le frigo");
+  });
+  it("ne programme rien dans le passé et décale si la plage d’absence couvre 19 h", () => {
+    expect(calculerRappelsMenage(taches, p, "normal", ctx, new Date(2026, 11, 16, 20, 0)).some((r) => r.cle === "menage:2026-12-16")).toBe(false);
+    const absenceSoir = { ...p, absenceDebut: "18:00", absenceFin: "20:00" };
+    const rappels = calculerRappelsMenage(taches, absenceSoir, "normal", ctx, new Date(2026, 11, 16, 7, 0));
+    const soir = rappels.find((r) => r.cle.startsWith("menage:2026-12-16"))!;
+    expect(soir.date.getHours()).toBe(20);
   });
 });

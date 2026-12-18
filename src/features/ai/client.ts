@@ -11,6 +11,7 @@ import { normaliserActions } from "../../../server/actions";
 import type { ActionIA } from "../../../server/schemas";
 import type { ZodType } from "zod";
 import { requeteRecetteSchema, reponseRecetteSchema } from "../../../server/recettes";
+import { requetePropositionsSchema, reponsePropositionsSchema } from "../../../server/propositions";
 
 function validerReponse<T>(schema: ZodType<T>, brut: unknown): T {
   const resultat = schema.safeParse(brut);
@@ -71,6 +72,17 @@ export interface ReponseAssistantIA {
 export interface ReponseDicteeIA {
   reponse: string;
   actions: ActionIA[];
+}
+
+export interface PropositionRecetteIA {
+  titre: string;
+  description: string;
+  portions: number;
+  preparationMin: number | null;
+  cuissonMin: number | null;
+  equipements: string[];
+  ingredients: { libelle: string; quantite?: number | null; unite?: string | null; produitId?: string | null }[];
+  etapes: string[];
 }
 
 /** Appel à une Edge Function Supabase avec le jeton de session de l'utilisateur. */
@@ -178,4 +190,11 @@ export async function demanderAssistant(
 ): Promise<ReponseAssistantIA> {
   const reponse = validerReponse(reponseAssistantSchema, await postIA<unknown>("assistant", "/api/assistant", { message, historique, contexte }));
   return { ...reponse, actions: normaliserActions(reponse.actions) };
+}
+
+/** Idées de plats rédigées par l'IA à partir du contexte du foyer (stock urgent, équipement, localisation, retours). */
+export async function proposerRecettes(contexte: Record<string, unknown>): Promise<{ propositions: PropositionRecetteIA[] }> {
+  const requete = requetePropositionsSchema.parse({ contexte });
+  const reponse = validerReponse(reponsePropositionsSchema, await postIA<unknown>("proposer-recettes", "/api/proposer-recettes", requete));
+  return { propositions: reponse.propositions };
 }

@@ -37,7 +37,8 @@ import { changerException } from "./src/db/repositories/rappels";
 import { SauvegardesScreen } from "./src/screens/Sauvegardes";
 import { atomique } from "./src/db/transaction";
 import { sauverPreferences, sauverRayons, type Rayon, type Preferences } from "./src/db/repositories/parametres";
-import { calculerRappels } from "./src/db/rules/rappels";
+import { calculerRappels, calculerRappelsMenage } from "./src/db/rules/rappels";
+import { contexteDepuisStock } from "./src/db/rules/menage";
 import { reconcilierNotifications } from "./src/features/notifications";
 import { ParametresScreen } from "./src/screens/Parametres";
 import { ProduitScreen } from "./src/screens/Produit";
@@ -86,7 +87,7 @@ type Route =
 function useDomaState() {
   const conversation = useConversation();
   const { setEnAttente, setMessages, setSaisie, compteRef } = conversation;
-  const { originesCourses, menus, demarrage, exceptions, foyerId: foyerCourant, preferences, rayons, stock, bientot, liste, coches, fond, catalogue, gaspillage, nomsProduits, chargement, erreur, rafraichir } = useDonneesFoyer();
+  const { originesCourses, menus, demarrage, exceptions, foyerId: foyerCourant, preferences, rayons, stock, bientot, liste, coches, fond, catalogue, gaspillage, nomsProduits, chargement, erreur, rafraichir, tachesMenage, modeMenage } = useDonneesFoyer();
   const [policesPretes, erreurPolice] = useFonts({
     Newsreader_600SemiBold,
     DMSans_400Regular,
@@ -103,7 +104,7 @@ function useDomaState() {
     : chemin === "/validation" ? { nom: "ticket", etape: "validation" }
     : chemin === "/gaspillage" ? { nom: "gaspillage" }
     : chemin === "/menage" ? { nom: "menage" }
-    : ["/menus", "/courses-menus", "/recettes", "/recette", "/edition-recette", "/preferences-cuisine"].includes(chemin) ? { nom: "menus" }
+    : ["/menus", "/courses-menus", "/recettes", "/recette", "/edition-recette", "/preferences-cuisine", "/idees-recettes"].includes(chemin) ? { nom: "menus" }
     : { nom: chemin === "/stock" ? "stock" : chemin === "/courses" ? "courses" : chemin === "/assistant" ? "assistant" : "accueil", zone: params.zone };
   const setRoute = useCallback((cible: Route) => {
     if (cible.nom === "stock" && cible.zone) setVueStock((vue) => ({ ...vue, zone: cible.zone! }));
@@ -180,8 +181,12 @@ function useDomaState() {
 
   useEffect(() => {
     if (chargement || erreur) return;
-    void reconcilierNotifications(calculerRappels(stock, liste, preferences, new Date(), null, exceptions, menus.repas)).catch((e) => setMessage(e instanceof Error ? e.message : "Planification des rappels impossible."));
-  }, [stock, liste, preferences, exceptions, chargement, erreur]);
+    const rappels = [
+      ...calculerRappels(stock, liste, preferences, new Date(), null, exceptions, menus.repas),
+      ...calculerRappelsMenage(tachesMenage, preferences, modeMenage, contexteDepuisStock(stock), new Date()),
+    ];
+    void reconcilierNotifications(rappels).catch((e) => setMessage(e instanceof Error ? e.message : "Planification des rappels impossible."));
+  }, [stock, liste, preferences, exceptions, chargement, erreur, tachesMenage, modeMenage, menus.repas]);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -190,7 +195,7 @@ function useDomaState() {
     void import("expo-notifications").then(async (n) => {
       const ouvrir = (reponse: import("expo-notifications").NotificationResponse) => {
         const destination = reponse.notification.request.content.data?.destination;
-        if (destination === "/stock" || destination === "/courses" || destination === "/menus") router.navigate(destination);
+        if (destination === "/stock" || destination === "/courses" || destination === "/menus" || destination === "/menage") router.navigate(destination);
       };
       if (!actif) return;
       const abonnement = n.addNotificationResponseReceivedListener(ouvrir);
@@ -356,7 +361,7 @@ function useDomaState() {
     catch { await changerFoyer(foyerCourant); await rafraichir(); throw new Error("La copie est conservée, mais son ouverture a échoué. Le foyer précédent a été réactivé."); }
     router.replace("/");
   };
-  return { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, annulation, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant };
+  return { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, annulation, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, tachesMenage, modeMenage, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant };
 }
 
 const DomaContext = createContext<ReturnType<typeof useDomaState> | null>(null);
@@ -391,7 +396,7 @@ function AnnulationCourante() {
 
 export function DomaPage() {
   const conversation = useConversation();
-  const { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant } = useDoma();
+  const { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, tachesMenage, modeMenage, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant } = useDoma();
   const clavierVisible = useClavierVisible();
   const chemin = usePathname();
   const { id: lotId, action: premiereAction } = useLocalSearchParams<{ id?: string; action?: string }>();

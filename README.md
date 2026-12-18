@@ -37,7 +37,7 @@ Variables : `EXPO_PUBLIC_SUPABASE_URL` + `EXPO_PUBLIC_SUPABASE_KEY` (clé publis
 
 ```bash
 # Déployer les fonctions (token dans SUPABASE_ACCESS_TOKEN)
-npx supabase functions deploy sante analyser-ticket interpreter-dictee assistant --project-ref tvpjnxkyhkulcdvbkulp --use-api
+npx supabase functions deploy sante analyser-ticket interpreter-dictee assistant analyser-recette proposer-recettes --project-ref tvpjnxkyhkulcdvbkulp --use-api
 # Secrets du projet (DEEPSEEK_API_KEY, DEEPSEEK_MODEL, DEEPSEEK_BASE_URL)
 npx supabase secrets set --env-file server/.env --project-ref tvpjnxkyhkulcdvbkulp
 ```
@@ -115,10 +115,22 @@ tests/                   # vitest
 - **Fréquences auto-ajustées** : après 4 réalisations (3 intervalles), la médiane des intervalles remplace la fréquence si elle diffère (bornée 1–90 j).
 - Écran **Ménage** (nouvel onglet) : séance proposée, tâches courantes à ajouter, liste complète classée par priorité, ajout/édition, report à demain, retrait, produits ménagers, dernières réalisations.
 
+## Idées de plats par l’IA
+
+- Écran **Idées de plats** (depuis *Mes recettes* ou *Semaine*) : l’IA propose 3 plats simples (≤ 8 ingrédients, 30 min max, portions et équipement respectés, allergies/exclusions strictes, produits à périmer et congelés anciens en priorité, inspiration des plats habituels et des retours).
+- Le contexte envoyé : localisation, devise, équipements, allergies, exclusions, régime, portions, temps de semaine, plats habituels, retours récents, lots urgents, stock disponible, produits connus (id + nom pour réassocier les ingrédients).
+- Chaque proposition est relue avant ajout : « Ajouter à mes recettes » crée la recette (source `ia`, ingrédients réassociés aux produits du foyer quand le nom correspond) puis ouvre sa fiche.
+- Fonction IA `proposer-recettes` : route locale `/api/proposer-recettes` + Edge Function `supabase/functions/proposer-recettes` (quota 1 appel comme les autres fonctions IA).
+
+## Notifications du ménage
+
+- `calculerRappelsMenage` (dans `rules/rappels.ts`) programme la séance proposée : soirs de semaine à 19 h (après le retour), week-end à 10 h, décalée si la plage d’absence couvre l’horaire ; rien si la séance est vide ou le mode minimum ne retient aucune tâche. Destination : onglet `/menage`.
+- Les rappels sont fusionnés avec ceux du stock et des menus dans `App.tsx` et réconciliés via `reconcilierNotifications`.
+
 ## Reste à faire
 
-- [ ] Propositions de nouvelles recettes rédigées par l’IA (variantes des plats habituels) — les suggestions actuelles s’appuient sur le répertoire, le stock et les retours ; l’analyse IA d’une recette (photo/dictée/texte) est en place
-- [ ] Notifications dédiées au ménage (la séance du jour n’est pas encore poussée en notification)
+- [ ] Déployer l’Edge Function `proposer-recettes` sur le projet Supabase (commande ci-dessus) — en attendant, l’onglet Idées de plats passe par le serveur local `npm run ai` en développement
+- [ ] Build/TestFlight à regenerer pour le store quand demandé
 
 ## Limites connues
 

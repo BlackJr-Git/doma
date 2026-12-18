@@ -115,6 +115,7 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     {!selection && suggestions.length ? <View style={st.section}>
       <Text accessibilityRole="header" style={T.headline}>À cuisiner en priorité</Text>
       <Text style={T.bodyVariant}>Vos recettes qui écoulent les produits à périmer et les congelés anciens.</Text>
+      <Bouton texte="Plus d’idées de plats avec l’IA" secondaire disabled={operation.occupe} onPress={() => router.push("/idees-recettes")} />
       {suggestions.map((s) => <View key={s.recette.id} style={st.suggestion}>
         <Text style={T.titleMd}>{s.recette.titre}</Text>
         <Text style={T.bodyVariant}>{[s.raisons.slice(0, 2).join(" · "), s.lots.map((l) => l.lot.nom).slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</Text>

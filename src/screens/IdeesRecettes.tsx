@@ -1,0 +1,195 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { getDatabasePourFoyer } from "../db/client";
+import type { Produit, RetourRepas, StockActif } from "../db/types";
+import { lirePreferences, preferencesDefaut, type Preferences } from "../db/repositories/parametres";
+import { lirePreferencesCuisine, preferencesCuisineDefaut, type PreferencesCuisine } from "../db/repositories/preferencesCuisine";
+import { listerRetours } from "../db/repositories/finitionsMenus";
+import { sauverRecette } from "../db/repositories/recettes";
+import { normaliserNom } from "../db/repositories/produits";
+import { lotsUrgents } from "../db/rules/priorites";
+import { proposerRecettes, type PropositionRecetteIA } from "../features/ai/client";
+import { FormulaireDefilant } from "../ui/clavier";
+import { EnteteRetour } from "../ui/composants";
+import { Bouton, MessageErreur } from "../ui/formulaires";
+import { C, R, S, T } from "../ui/theme";
+
+interface ResumeRecette { id: string; titre: string; portions: number; preparationMin: number | null; cuissonMin: number | null; revision: number }
+
+interface Props {
+  foyerId: string;
+  stock: StockActif[];
+  catalogue: Produit[];
+  recettes: ResumeRecette[];
+  iaDisponible: boolean;
+  signaler: (texte: string) => void;
+  onChangement: () => Promise<void>;
+}
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+export function IdeesRecettesScreen({ foyerId, stock, catalogue, recettes, iaDisponible, signaler, onChangement }: Props) {
+  const [preferences, setPreferences] = useState<Preferences>(preferencesDefaut);
+  const [cuisine, setCuisine] = useState<PreferencesCuisine>(preferencesCuisineDefaut);
+  const [retours, setRetours] = useState<RetourRepas[]>([]);
+  const [pret, setPret] = useState(false);
+  const [enCours, setEnCours] = useState(false);
+  const [ajout, setAjout] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [propositions, setPropositions] = useState<PropositionRecetteIA[] | null>(null);
+
+  useEffect(() => {
+    let actif = true;
+    void (async () => {
+      const { db } = await getDatabasePourFoyer(foyerId);
+      const [p, c, r] = await Promise.all([lirePreferences(db, foyerId), lirePreferencesCuisine(db, foyerId), listerRetours(db, foyerId)]);
+      if (actif) {
+        setPreferences(p);
+        setCuisine(c);
+        setRetours(r);
+        setPret(true);
+      }
+    })().catch(() => {
+      if (actif) {
+        setPret(true);
+        setErreur("Lecture de vos préférences impossible ; les idées utiliseront les réglages par défaut.");
+      }
+    });
+    return () => {
+      actif = false;
+    };
+  }, [foyerId]);
+
+  const produitsAlimentaires = useMemo(() => catalogue.filter((p) => p.type === "alimentaire" && !p.deleted_at), [catalogue]);
+
+  const contexte = useCallback((): Record<string, unknown> => {
+    const maintenant = new Date();
+    const urgents = lotsUrgents(stock, maintenant);
+    const disponibles = stock
+      .filter((s) => s.statut === "actif" && !s.deleted_at && s.type === "alimentaire" && s.niveau !== "epuise")
+      .map((s) => s.nom);
+    return {
+      date: maintenant.toISOString().slice(0, 10),
+      mois: MOIS[maintenant.getMonth()],
+      localisation: preferences.localisation,
+      devise: preferences.devise,
+      equipements: cuisine.equipements,
+      allergies: cuisine.allergies,
+      exclusions: cuisine.exclusions,
+      regime: cuisine.regime,
+      portions: cuisine.portions,
+      tempsSemaineMin: cuisine.tempsSemaineMin,
+      plats_habituels: recettes.slice(0, 10).map((r) => r.titre),
+      retours_recents: retours.slice(0, 10).map((r) => ({ plat: r.titre, avis: r.avis })),
+      stock_urgent: urgents.slice(0, 10).map((u) => ({ nom: u.lot.nom, zone: u.lot.zone, jours_restants: u.joursRestants, urgence: u.libelle })),
+      stock_disponible: [...new Set(disponibles)].slice(0, 40),
+      produits_connus: produitsAlimentaires.slice(0, 100).map((p) => ({ id: p.id, nom: p.nom })),
+    };
+  }, [stock, cuisine, preferences, recettes, retours, produitsAlimentaires]);
+
+  const demander = async () => {
+    if (enCours || !iaDisponible) return;
+    setEnCours(true);
+    setErreur(null);
+    try {
+      const reponse = await proposerRecettes(contexte());
+      setPropositions(reponse.propositions);
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Les idées n’ont pas pu être générées. Réessayez.");
+    } finally {
+      setEnCours(false);
+    }
+  };
+
+  const trouverProduit = (libelle: string, produitId: string | null | undefined): string | null => {
+    if (produitId && produitsAlimentaires.some((p) => p.id === produitId)) return produitId;
+    const mot = normaliserNom(libelle);
+    if (!mot) return null;
+    const exact = produitsAlimentaires.find((p) => normaliserNom(p.nom) === mot);
+    if (exact) return exact.id;
+    const proche = produitsAlimentaires.find((p) => normaliserNom(p.nom).includes(mot) || mot.includes(normaliserNom(p.nom)));
+    return proche ? proche.id : null;
+  };
+
+  const ajouter = async (p: PropositionRecetteIA) => {
+    if (ajout) return;
+    setAjout(p.titre);
+    setErreur(null);
+    try {
+      const { db } = await getDatabasePourFoyer(foyerId);
+      const id = await sauverRecette(db, foyerId, {
+        titre: p.titre,
+        portions: p.portions,
+        preparationMin: p.preparationMin,
+        cuissonMin: p.cuissonMin,
+        equipements: p.equipements,
+        source: "ia",
+        ingredients: p.ingredients.map((i) => ({
+          libelle: i.libelle,
+          produitId: trouverProduit(i.libelle, i.produitId),
+          quantite: i.quantite ?? null,
+          unite: i.unite ?? null,
+          confiance: 0.9,
+        })),
+        etapes: p.etapes,
+      });
+      await onChangement();
+      signaler(`Recette « ${p.titre} » ajoutée à votre répertoire. Vérifiez les quantités et les ingrédients.`);
+      router.replace({ pathname: "/recette", params: { id } });
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Ajout de la recette impossible. Réessayez.");
+    } finally {
+      setAjout(null);
+    }
+  };
+
+  if (!pret) return <View style={{ padding: S.page }}><ActivityIndicator color={C.primary} /><Text style={T.bodyVariant}>Lecture de vos préférences…</Text></View>;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <EnteteRetour titre="Idées de plats" onRetour={() => router.navigate("/recettes")} />
+      <FormulaireDefilant contentContainerStyle={{ padding: S.page, gap: S.lg, paddingBottom: 60 }}>
+        <Text style={T.bodyVariant}>
+          Doma compose des plats simples à partir de votre stock (en priorité ce qui va périmer), de votre équipement ({cuisine.equipements.join(", ") || "aucun renseigné"}), de vos préférences et de vos plats habituels. Chaque idée reste une proposition : rien n’est ajouté sans votre accord.
+        </Text>
+        {!iaDisponible ? <Text style={[T.bodyVariant, { color: C.error }]}>Connectez-vous dans les paramètres pour demander des idées à l’IA. Votre répertoire et vos suggestions locales restent disponibles.</Text> : null}
+        <MessageErreur texte={erreur} />
+        <Bouton
+          texte={enCours ? "Doma réfléchit…" : propositions ? "Proposer d’autres idées" : "Proposer 3 idées avec l’IA"}
+          disabled={enCours || !iaDisponible}
+          onPress={() => void demander()}
+        />
+        {propositions?.map((p, index) => (
+          <View key={`${p.titre}-${index}`} style={st.carte}>
+            <Text accessibilityRole="header" style={T.headline}>{p.titre}</Text>
+            <Text style={T.bodyVariant}>{p.description}</Text>
+            <Text style={T.labelMd}>
+              {p.portions} portion{p.portions > 1 ? "s" : ""} · {p.preparationMin === null && p.cuissonMin === null ? "temps à préciser" : `${(p.preparationMin ?? 0) + (p.cuissonMin ?? 0)} min`}{p.equipements.length ? ` · ${p.equipements.join(", ")}` : ""}
+            </Text>
+            <Text style={T.titleSm}>Ingrédients</Text>
+            {p.ingredients.map((i, n) => (
+              <Text key={n} style={T.bodyVariant}>• {i.libelle}{i.quantite != null ? ` : ${i.quantite}${i.unite ? ` ${i.unite}` : ""}` : i.unite ? ` (${i.unite})` : ""}</Text>
+            ))}
+            <Text style={T.titleSm}>Préparation</Text>
+            {p.etapes.map((e, n) => (
+              <Text key={n} style={T.bodyVariant}>{n + 1}. {e}</Text>
+            ))}
+            <Bouton
+              texte={ajout === p.titre ? "Ajout…" : "Ajouter à mes recettes"}
+              secondaire
+              disabled={ajout !== null}
+              label={`Ajouter la recette ${p.titre} à mes recettes`}
+              onPress={() => void ajouter(p)}
+            />
+          </View>
+        ))}
+        {propositions === null ? <Text style={T.bodyVariant}>Aucune idée pour l’instant. Touchez le bouton ci-dessus : vous pourrez relire chaque proposition avant de l’enregistrer.</Text> : null}
+      </FormulaireDefilant>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  carte: { gap: S.sm, backgroundColor: C.surfaceLowest, borderRadius: R.lg, borderWidth: 1, borderColor: C.outlineVariant, padding: S.md },
+});

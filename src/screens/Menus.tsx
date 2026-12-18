@@ -15,6 +15,7 @@ import { RecettesScreen } from "./Recettes";
 import { RecetteScreen } from "./Recette";
 import { EditionRecetteScreen } from "./EditionRecette";
 import { PreferencesCuisineScreen } from "./PreferencesCuisine";
+import { IdeesRecettesScreen } from "./IdeesRecettes";
 
 export function MenusScreen({ foyerId, planning, stock, catalogue, iaDisponible, signaler, onChangement }: { foyerId: string; planning: Planning; stock: StockActif[]; catalogue: Produit[]; iaDisponible: boolean; signaler: (texte: string) => void; onChangement: () => Promise<void> }) {
   const chemin = usePathname();
@@ -42,7 +43,8 @@ export function MenusScreen({ foyerId, planning, stock, catalogue, iaDisponible,
   if (chemin === "/edition-recette") return <EditionRecetteScreen key={id ?? "nouvelle"} foyerId={foyerId} id={id} catalogue={catalogue} iaDisponible={iaDisponible} signaler={signaler} onChangement={changement} />;
   if (chemin === "/preferences-cuisine") return <PreferencesCuisineScreen preferences={donnees.preferences} foyerId={foyerId} onChangement={changement} retour={params.retour === "parametres" ? "/parametres" : "/menus"} />;
   if (chemin === "/recette") return donnees.recette ? <RecetteScreen key={donnees.recette.id} recette={donnees.recette} foyerId={foyerId} onChangement={changement} /> : <View style={{ padding: S.page, gap: S.md }}><Text style={T.bodyVariant}>Cette recette n’est plus disponible.</Text><Bouton texte="Revenir aux recettes" onPress={() => router.navigate("/recettes")} /></View>;
+  if (chemin === "/idees-recettes") return <IdeesRecettesScreen foyerId={foyerId} stock={stock} catalogue={catalogue} recettes={donnees.recettes} iaDisponible={iaDisponible} signaler={signaler} onChangement={changement} />;
   if (chemin === "/courses-menus") return <CoursesMenusScreen foyerId={foyerId} planning={planning} debut={typeof params.debut === "string" ? params.debut : undefined} onChangement={changement} />;
   if (chemin === "/menus") return <SemaineScreen debut={typeof params.debut === "string" ? params.debut : undefined} foyerId={foyerId} planning={planning} stock={stock} recettes={donnees.recettes} preferences={donnees.preferences} onChangement={changement} />;
-  return <RecettesScreen recettes={donnees.recettes} />;
+  return <RecettesScreen recettes={donnees.recettes} iaDisponible={iaDisponible} />;
 }

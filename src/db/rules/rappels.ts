@@ -1,9 +1,10 @@
 import type { Preferences } from "../repositories/parametres";
 import type { ExceptionRappel } from "../repositories/rappels";
-import type { ListeCourse, StockActif } from "../types";
+import type { ListeCourse, StockActif, TacheMenage } from "../types";
+import { proposerSeance, type ContexteMenage, type ModeMenage } from "./menage";
 import type { Repas } from "../menus";
 
-export interface Rappel { cle: string; date: Date; titre: string; texte: string; destination: "/stock" | "/courses" | "/menus"; lots: string[]; raison?: string }
+export interface Rappel { cle: string; date: Date; titre: string; texte: string; destination: "/stock" | "/courses" | "/menus" | "/menage"; lots: string[]; raison?: string }
 const minutes = (heure: string) => { const [h, m] = heure.split(":").map(Number); return h * 60 + m; };
 export function pendantAbsence(date: Date, p: Preferences): boolean {
   const debut = minutes(p.absenceDebut);
@@ -66,4 +67,35 @@ export function calculerRappels(stock: StockActif[], liste: ListeCourse[], p: Pr
     rappels.push({ cle, date, titre: "À sortir du congélateur", raison: "Un repas prévu utilise un ingrédient encore congelé : sortez-le à l’avance pour qu’il décongèle tranquillement.", texte: `${contenu.titre} · ${auCongel.map((l) => l.nom).slice(0, 4).join(", ")}`, destination: "/menus", lots: auCongel.map((l) => l.id) });
   }
   return [...new Map(rappels.map((r) => [r.cle, r])).values()].sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+/**
+ * Rappels du ménage (V3) : la séance proposée du jour ou du lendemain proche.
+ * Soirs de semaine à 19 h (après le retour), week-end à 10 h ; jamais pendant
+ * la plage d'absence, et rien à annoncer quand la séance est vide.
+ */
+export function calculerRappelsMenage(taches: TacheMenage[], p: Preferences, mode: ModeMenage, contexte: ContexteMenage, maintenant = new Date()): Rappel[] {
+  if (!p.notifications || !taches.length) return [];
+  const rappels: Rappel[] = [];
+  const cleJour = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  for (let j = 0; j < 3; j++) {
+    const jour = new Date(maintenant);
+    jour.setDate(jour.getDate() + j);
+    const weekEnd = jour.getDay() === 0 || jour.getDay() === 6;
+    let date = aHeure(jour, weekEnd ? "10:00" : "19:00");
+    if (date.getTime() <= maintenant.getTime()) continue;
+    date = prochainHoraireAutorise(date, p);
+    const seance = proposerSeance(taches, date, mode, contexte);
+    if (!seance.taches.length) continue;
+    rappels.push({
+      cle: `menage:${cleJour(date)}`,
+      date,
+      titre: weekEnd ? "Votre séance ménage du week-end" : "Votre petite séance ménage",
+      raison: weekEnd ? "Une séance plus longue est proposée le week-end, en plusieurs tâches." : "Quelques minutes suffisent ce soir : ce sont les tâches les plus en retard.",
+      texte: `${seance.taches.map((t) => t.nom).join(", ")} · ${seance.minutes} min`,
+      destination: "/menage",
+      lots: [],
+    });
+  }
+  return rappels;
 }
