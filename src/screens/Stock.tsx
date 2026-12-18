@@ -19,7 +19,7 @@ import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import TipsIcon from "@hugeicons/core-free-icons/TipsIcon";
 
 import type { Niveau, StockActif, Zone } from "../db/types";
-import { filtrerStock, type VueStock } from "../db/rules/recherche";
+import { filtrerStock, trierStock, type VueStock } from "../db/rules/recherche";
 import { Champ } from "../ui/formulaires";
 import { useDictee } from "../features/voice/useDictee";
 import { Chip, ChipAction } from "../ui/composants";
@@ -83,7 +83,7 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
 
 
   const compter = (z: Zone) => stock.filter((s) => s.zone === z).length;
-  const items = filtrerStock(stock.filter((s) => s.zone === zone), recherche, filtre);
+  const items = trierStock(filtrerStock(stock.filter((s) => s.zone === zone), recherche, filtre));
   const zoneCourante = ZONES.find((z) => z.cle === zone)!;
 
   const soumettreDictee = async () => {
@@ -254,16 +254,24 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
         ) : null}
       </View>
 
-      {/* Filtre par zone */}
-      <View style={st.chips}>
-        {ZONES.map((z) => (
-          <Chip
-            key={z.cle}
-            label={`${z.label} (${compter(z.cle)})`}
-            actif={zone === z.cle}
-            onPress={() => setZone(z.cle)}
-          />
-        ))}
+      {/* Sélecteur de zone */}
+      <View style={st.segmente} accessibilityRole="tablist">
+        {ZONES.map((z) => {
+          const actif = zone === z.cle;
+          return (
+            <Pressable
+              key={z.cle}
+              onPress={() => setZone(z.cle)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: actif }}
+              accessibilityLabel={`${z.label}, ${compter(z.cle)} article${compter(z.cle) > 1 ? "s" : ""}`}
+              style={[st.segment, actif && st.segmentActif]}
+            >
+              <Text style={[T.labelLg, { color: actif ? C.onPrimary : C.onSurface }]} numberOfLines={1}>{z.label}</Text>
+              <Text style={[T.labelMd, { color: actif ? C.onPrimary : C.onSurfaceVariant }]}>{compter(z.cle)}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {/* Astuce rangement */}
@@ -342,6 +350,9 @@ const st = StyleSheet.create({
   contenu: { padding: S.page, paddingTop: S.lg, paddingBottom: 96, gap: S.xl },
   ligneTitre: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: S.sm },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
+  segmente: { flexDirection: "row", gap: S.xs, backgroundColor: C.surfaceContainer, borderRadius: R.md, padding: S.xs },
+  segment: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", gap: 2, borderRadius: R.sm, paddingVertical: S.xs },
+  segmentActif: { backgroundColor: C.primary },
   info: {
     backgroundColor: C.surfaceLow,
     borderWidth: 1,

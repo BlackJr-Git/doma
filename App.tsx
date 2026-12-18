@@ -73,7 +73,7 @@ import { MenageScreen } from "./src/screens/Menage";
 import { StockScreen } from "./src/screens/Stock";
 import { TicketTexteScreen } from "./src/screens/TicketTexte";
 import { ValidationTicketScreen } from "./src/screens/ValidationTicket";
-import { Banniere, Entete, NavBas, type Onglet } from "./src/ui/composants";
+import { Entete, NavBas, Toast, type Onglet } from "./src/ui/composants";
 import { C, F, T } from "./src/ui/theme";
 import { heureCourte } from "./src/ui/format";
 import { MenusScreen } from "./src/screens/Menus";
@@ -514,14 +514,9 @@ export function DomaPage() {
           <>
             <Entete
               statut={`${heureCourte()} · Maison`}
+              onParametres={() => router.push("/parametres")}
               onDeconnexion={supabaseConfigure ? () => void supabase?.auth.signOut() : undefined}
             />
-            <Pressable onPress={() => router.push("/parametres")} accessibilityRole="button" style={{ alignSelf: "flex-end", paddingHorizontal: 16, paddingVertical: 8 }}><Text style={{ ...T.labelMd, color: C.primary }}>{iaPrete ? "IA disponible · Paramètres" : "Paramètres"}</Text></Pressable>
-            {message ? (
-              <View style={st.zoneBanniere}>
-                <Banniere texte={message} onFermer={() => setMessage(null)} />
-              </View>
-            ) : null}
 
             {route.nom === "accueil" && (
               <AccueilScreen
@@ -588,6 +583,7 @@ export function DomaPage() {
             )}
 
             {!clavierVisible ? <NavBas onglet={onglet} onChange={(o) => setRoute({ nom: o })} /> : null}
+            <Toast texte={message} />
           </>
         )}
       </View>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { getDatabasePourFoyer } from "../db/client";
 import type { Produit, RetourRepas, StockActif } from "../db/types";
@@ -38,6 +38,7 @@ export function IdeesRecettesScreen({ foyerId, stock, catalogue, recettes, iaDis
   const [ajout, setAjout] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [propositions, setPropositions] = useState<PropositionRecetteIA[] | null>(null);
+  const [ouvert, setOuvert] = useState<number | null>(null);
 
   useEffect(() => {
     let actif = true;
@@ -95,6 +96,7 @@ export function IdeesRecettesScreen({ foyerId, stock, catalogue, recettes, iaDis
     try {
       const reponse = await proposerRecettes(contexte());
       setPropositions(reponse.propositions);
+      setOuvert(null);
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Les idées n’ont pas pu être générées. Réessayez.");
     } finally {
@@ -160,30 +162,64 @@ export function IdeesRecettesScreen({ foyerId, stock, catalogue, recettes, iaDis
           disabled={enCours || !iaDisponible}
           onPress={() => void demander()}
         />
-        {propositions?.map((p, index) => (
-          <View key={`${p.titre}-${index}`} style={st.carte}>
-            <Text accessibilityRole="header" style={T.headline}>{p.titre}</Text>
-            <Text style={T.bodyVariant}>{p.description}</Text>
-            <Text style={T.labelMd}>
-              {p.portions} portion{p.portions > 1 ? "s" : ""} · {p.preparationMin === null && p.cuissonMin === null ? "temps à préciser" : `${(p.preparationMin ?? 0) + (p.cuissonMin ?? 0)} min`}{p.equipements.length ? ` · ${p.equipements.join(", ")}` : ""}
-            </Text>
-            <Text style={T.titleSm}>Ingrédients</Text>
-            {p.ingredients.map((i, n) => (
-              <Text key={n} style={T.bodyVariant}>• {i.libelle}{i.quantite != null ? ` : ${i.quantite}${i.unite ? ` ${i.unite}` : ""}` : i.unite ? ` (${i.unite})` : ""}</Text>
+        {enCours && propositions === null ? (
+          <View style={{ gap: S.md }} accessibilityLabel="Génération des idées en cours">
+            {[0, 1, 2].map((i) => (
+              <View key={i} style={st.carte}>
+                <View style={[st.squelette, { width: "70%", height: 20 }]} />
+                <View style={[st.squelette, { width: "90%", height: 12 }]} />
+                <View style={[st.squelette, { width: "50%", height: 12 }]} />
+              </View>
             ))}
-            <Text style={T.titleSm}>Préparation</Text>
-            {p.etapes.map((e, n) => (
-              <Text key={n} style={T.bodyVariant}>{n + 1}. {e}</Text>
-            ))}
-            <Bouton
-              texte={ajout === p.titre ? "Ajout…" : "Ajouter à mes recettes"}
-              secondaire
-              disabled={ajout !== null}
-              label={`Ajouter la recette ${p.titre} à mes recettes`}
-              onPress={() => void ajouter(p)}
-            />
+            <Text style={T.bodyVariant}>Doma compose vos idées à partir du stock et de vos préférences…</Text>
           </View>
-        ))}
+        ) : null}
+        {propositions?.map((p, index) => {
+          const open = ouvert === index;
+          const minutes = (p.preparationMin ?? 0) + (p.cuissonMin ?? 0);
+          return (
+            <View key={`${p.titre}-${index}`} style={st.carte}>
+              <Text accessibilityRole="header" style={T.headline}>{p.titre}</Text>
+              <Text style={T.bodyVariant}>{p.description}</Text>
+              <View style={st.meta}>
+                <Text style={T.labelMd}>{p.portions} portion{p.portions > 1 ? "s" : ""}</Text>
+                <Text style={T.labelMd}>·</Text>
+                <Text style={T.labelMd}>{p.preparationMin === null && p.cuissonMin === null ? "temps à préciser" : `${minutes} min`}</Text>
+                <Text style={T.labelMd}>·</Text>
+                <Text style={T.labelMd}>{p.ingredients.length} ingrédient{p.ingredients.length > 1 ? "s" : ""}</Text>
+                {p.equipements.length ? <><Text style={T.labelMd}>·</Text><Text style={T.labelMd}>{p.equipements[0]}{p.equipements.length > 1 ? ` +${p.equipements.length - 1}` : ""}</Text></> : null}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+                accessibilityLabel={open ? `Masquer la préparation de ${p.titre}` : `Voir la préparation de ${p.titre}`}
+                onPress={() => setOuvert(open ? null : index)}
+                style={st.detail}
+              >
+                <Text style={[T.labelLg, { color: C.primary }]}>{open ? "Masquer la préparation" : "Voir ingrédients et préparation"}</Text>
+              </Pressable>
+              {open ? (
+                <>
+                  <Text style={T.titleSm}>Ingrédients</Text>
+                  {p.ingredients.map((i, n) => (
+                    <Text key={n} style={T.bodyVariant}>• {i.libelle}{i.quantite != null ? ` : ${i.quantite}${i.unite ? ` ${i.unite}` : ""}` : i.unite ? ` (${i.unite})` : ""}</Text>
+                  ))}
+                  <Text style={T.titleSm}>Préparation</Text>
+                  {p.etapes.map((e, n) => (
+                    <Text key={n} style={T.bodyVariant}>{n + 1}. {e}</Text>
+                  ))}
+                </>
+              ) : null}
+              <Bouton
+                texte={ajout === p.titre ? "Ajout…" : "Ajouter à mes recettes"}
+                secondaire={open}
+                disabled={ajout !== null}
+                label={`Ajouter la recette ${p.titre} à mes recettes`}
+                onPress={() => void ajouter(p)}
+              />
+            </View>
+          );
+        })}
         {propositions === null ? <Text style={T.bodyVariant}>Aucune idée pour l’instant. Touchez le bouton ci-dessus : vous pourrez relire chaque proposition avant de l’enregistrer.</Text> : null}
       </FormulaireDefilant>
     </View>
@@ -192,4 +228,7 @@ export function IdeesRecettesScreen({ foyerId, stock, catalogue, recettes, iaDis
 
 const st = StyleSheet.create({
   carte: { gap: S.sm, backgroundColor: C.surfaceLowest, borderRadius: R.lg, borderWidth: 1, borderColor: C.outlineVariant, padding: S.md },
+  meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  detail: { minHeight: 44, justifyContent: "center" },
+  squelette: { backgroundColor: C.surfaceContainer, borderRadius: R.sm },
 });

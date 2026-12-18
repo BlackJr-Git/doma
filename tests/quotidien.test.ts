@@ -7,7 +7,7 @@ import { listProduits, upsertProduit } from "../src/db/repositories/produits";
 import { lireDemarrage, sauverDemarrage, terminerDemarrage } from "../src/db/repositories/demarrage";
 import { editionVide, lireBrouillon, sauverBrouillon, type BrouillonTicket } from "../src/db/repositories/brouillons";
 import { ajouterArticle, ajouterListeFond, autoCompleterListe, listerListeOuverte, modifierArticleCourses, modifierHabitudes } from "../src/db/repositories/courses";
-import { filtrerStock, rechercherProduits } from "../src/db/rules/recherche";
+import { filtrerStock, rechercherProduits, trierStock } from "../src/db/rules/recherche";
 import { coursesPourMagasin } from "../src/db/rules/magasin";
 import { validerTicket } from "../src/db/repositories/ticket";
 import { atomique } from "../src/db/transaction";
@@ -69,5 +69,25 @@ describe("Parcours quotidiens hors ligne", () => {
     expect(await lireBrouillon(db, foyer)).toBeNull();
     await validerTicket(db, foyer, brouillon.lignes);
     expect(await listerStockActif(db, foyer)).toHaveLength(1);
+  });
+});
+
+describe("Tri du stock : à manger en premier", () => {
+  const lot = (id: string, nom: string, extra: Partial<import("../src/db/types").StockActif> = {}) => ({
+    id, foyer_id: "f", produit_id: "p-" + id, revision: 0, zone: "frigo" as const, niveau: "ok" as const, quantite: null, unite: null, portions: null,
+    date_entree: "2026-12-10T12:00:00.000Z", date_ouverture: null, date_congelation: null, date_peremption_estimee: null,
+    source: "manuel" as const, statut: "actif" as const, created_at: "2026-12-10T12:00:00.000Z", updated_at: "2026-12-10T12:00:00.000Z", deleted_at: null,
+    nom, categorie: null, type: "alimentaire" as const, ...extra,
+  });
+  it("place les péremptions les plus proches devant, puis les congelés anciens, puis les sans date", () => {
+    const stock = [
+      lot("a", "Riz"),
+      lot("b", "Yaourt", { date_peremption_estimee: "2026-12-20T12:00:00.000Z" }),
+      lot("c", "Lait", { date_peremption_connue: "2026-12-17T12:00:00.000Z", date_peremption_estimee: "2026-12-25T12:00:00.000Z" }),
+      lot("d", "Poisson", { zone: "congelateur", date_congelation: "2026-10-01T12:00:00.000Z" }),
+      lot("e", "Poulet", { zone: "congelateur", date_congelation: "2026-12-01T12:00:00.000Z" }),
+    ];
+    expect(trierStock(stock).map((s) => s.id)).toEqual(["c", "b", "d", "e", "a"]);
+    expect(stock.map((s) => s.id)).toEqual(["a", "b", "c", "d", "e"]); // pas de mutation
   });
 });

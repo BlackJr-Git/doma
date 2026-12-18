@@ -12,13 +12,14 @@ import Home01Icon from "@hugeicons/core-free-icons/Home01Icon";
 import LogOutIcon from "@hugeicons/core-free-icons/LogOutIcon";
 import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
 import Restaurant01Icon from "@hugeicons/core-free-icons/Restaurant01Icon";
+import Settings02Icon from "@hugeicons/core-free-icons/Settings02Icon";
 
 import { C, F, R, S, T } from "./theme";
 
 export type Onglet = "accueil" | "stock" | "courses" | "menus" | "menage" | "assistant";
 
 /** En-tête des écrans racine : marque Doma + pastille de statut (+ déconnexion). */
-export function Entete({ statut, onDeconnexion }: { statut: string; onDeconnexion?: () => void }) {
+export function Entete({ statut, onDeconnexion, onParametres }: { statut: string; onDeconnexion?: () => void; onParametres?: () => void }) {
   return (
     <View style={st.entete}>
       <View style={st.marque}>
@@ -32,6 +33,17 @@ export function Entete({ statut, onDeconnexion }: { statut: string; onDeconnexio
           <HugeiconsIcon icon={CloudOffIcon} size={14} color={C.success} strokeWidth={1.8} />
           <Text style={[T.labelMd, { color: C.onSurfaceVariant }]}>{statut}</Text>
         </View>
+        {onParametres ? (
+          <Pressable
+            onPress={onParametres}
+            accessibilityRole="button"
+            accessibilityLabel="Paramètres"
+            hitSlop={8}
+            style={({ pressed }) => [st.boutonDeconnexion, pressed && { backgroundColor: C.surfaceContainer }]}
+          >
+            <HugeiconsIcon icon={Settings02Icon} size={16} color={C.onSurfaceVariant} strokeWidth={1.8} />
+          </Pressable>
+        ) : null}
         {onDeconnexion ? (
           <Pressable
             onPress={onDeconnexion}
@@ -149,6 +161,18 @@ export function Banniere({ texte, onFermer }: { texte: string; onFermer: () => v
   );
 }
 
+/** Toast bas, discret, au-dessus de la barre de navigation (disparaît seul). */
+export function Toast({ texte }: { texte: string | null }) {
+  if (!texte) return null;
+  return (
+    <View pointerEvents="none" style={st.toastZone}>
+      <View style={st.toast}>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[T.labelLg, { color: C.onPrimary }]}>{texte}</Text>
+      </View>
+    </View>
+  );
+}
+
 /** Carte de section (fond blanc, bordure fine). */
 export function Carte({ children, style }: { children: ReactNode; style?: object }) {
   return <View style={[st.carte, style]}>{children}</View>;
@@ -223,6 +247,20 @@ const st = StyleSheet.create({
     backgroundColor: C.surfaceLow,
     borderWidth: 1,
     borderColor: C.outlineVariant,
+  },
+  toastZone: { position: "absolute", left: S.lg, right: S.lg, bottom: 84, alignItems: "center" },
+  toast: {
+    width: "100%",
+    maxWidth: 420,
+    backgroundColor: C.primary,
+    borderRadius: R.md,
+    paddingHorizontal: S.md,
+    paddingVertical: S.sm,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
   },
   boutonDeconnexion: {
     width: 32,

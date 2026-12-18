@@ -113,6 +113,18 @@ export function CoursesScreen({
         </Text>
       </View>
 
+      {filtre !== "fond" && restants + cochesMagasin.length > 0 ? (
+        <View style={{ gap: S.xs }} accessibilityLabel={`${cochesMagasin.length} sur ${restants + cochesMagasin.length} articles préparés`}>
+          <View style={st.barreFond}>
+            <View style={[st.barreRemplie, { width: `${Math.round((cochesMagasin.length / (restants + cochesMagasin.length)) * 100)}%` }]} />
+          </View>
+          <Text style={T.labelMd}>
+            {cochesMagasin.length} sur {restants + cochesMagasin.length} préparé{cochesMagasin.length > 1 ? "s" : ""}
+            {restants > 0 ? ` · ${restants} restant${restants > 1 ? "s" : ""}` : " · tout est coché"}
+          </Text>
+        </View>
+      ) : null}
+
       {!auMagasin ? <Bouton texte="Préparer les courses avec mes menus" secondaire onPress={() => router.push("/courses-menus")} /> : null}
       <MessageErreur texte={erreur} />
       <Bouton texte={auMagasin ? "Quitter le mode magasin" : "Passer en mode magasin"} secondaire onPress={() => { setAuMagasin(!auMagasin); if (filtre === "fond") setFiltre("supermarche"); }} />
@@ -494,6 +506,8 @@ function sousTitreArticle(item: ListeCourse): string {
 }
 
 const st = StyleSheet.create({
+  barreFond: { height: 6, borderRadius: R.full, backgroundColor: C.surfaceContainer, overflow: "hidden" },
+  barreRemplie: { height: 6, borderRadius: R.full, backgroundColor: C.success },
   contenu: { padding: S.page, paddingTop: S.lg, paddingBottom: 96, gap: S.xl },
   ligneTitre: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: S.sm },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
