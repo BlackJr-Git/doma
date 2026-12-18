@@ -136,7 +136,7 @@ tests/                   # vitest
 
 ## Reste à faire
 
-- [ ] Déployer les Edge Functions `proposer-recettes` et `astuce` sur le projet Supabase (commande ci-dessus) — en attendant, Idées de plats et Astuce Doma passent par le serveur local `npm run ai` en développement
+- [x] Edge Functions `proposer-recettes` et `astuce` déployées sur le projet Supabase (production)
 - [ ] Build/TestFlight à regenerer pour le store quand demandé
 
 ## Limites connues
