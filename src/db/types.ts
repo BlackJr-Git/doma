@@ -84,3 +84,56 @@ export interface ListeFond {
   unite: string | null;
   actif: number;
 }
+
+// --- V2 : retours de repas et plats de secours (batch cooking) ---
+export type AvisRepas = "aime" | "trop_long" | "bof";
+
+export interface RetourRepas {
+  id: string;
+  foyer_id: string;
+  repas_id: string | null;
+  recette_id: string | null;
+  titre: string;
+  avis: AvisRepas;
+  portions_congelees: number;
+  created_at: string;
+}
+
+export interface PlatSecours {
+  id: string;
+  foyer_id: string;
+  titre: string;
+  portions: number;
+  repas_id: string | null;
+  recette_id: string | null;
+  date_congelation: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+// --- V3 : ménage ---
+export interface TacheMenage {
+  id: string;
+  foyer_id: string;
+  nom: string;
+  piece: string;
+  frequence_jours: number;
+  duree_min: number;
+  essentielle: number;
+  dernier_fait_le: string | null;
+  reportee_jusqua: string | null;
+  produit_id: string | null;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface MenageHistorique {
+  id: string;
+  foyer_id: string;
+  tache_id: string;
+  fait_le: string;
+  duree_min: number | null;
+}

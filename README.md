@@ -54,9 +54,11 @@ Dictée vocale : elle fonctionne dans le navigateur (Chrome/Edge/Safari) et sur 
 App.tsx                  # navigation 4 onglets, état, application des actions IA
 src/
   db/
+    rules/menage.ts      # règles pures du ménage (priorité, séances, mode minimum, fréquence)
+    rules/priorites.ts   # lots urgents, suggestions de recettes, plats de secours
     driver.ts            # contrat Db (partagé expo-sqlite / tests)
     migrate.ts           # runner PRAGMA user_version
-    migrations/001_init.sql|ts  # schéma V1 (9 tables, 3 vues)
+    migrations/001_init…010_menage.ts  # schéma V1 puis V2 (recettes, menus, retours, plats de secours) et V3 (ménage)
     repositories/        # foyer, produits, stock, courses, journal (aucune requête SQL hors d'ici)
     rules/peremption.ts  # règle « péremption estimée » (pure)
     client.ts            # ouverture expo-sqlite + migrations (foyer vide au premier lancement)
@@ -65,7 +67,7 @@ src/
   features/auth/supabase.ts # client Supabase + session persistée (AsyncStorage)
   features/ticket/ticket.ts # validation d'un ticket : produits, lots, mouvements, liste
   features/voice/useDictee.ts  # dictée vocale (expo-speech-recognition, chargé paresseusement)
-  screens/               # Connexion, Accueil, Stock, Courses, Assistant, TicketTexte, ValidationTicket, Gaspillage
+  screens/               # Connexion, Accueil, Stock, Courses, Menus, Ménage, Assistant, TicketTexte, ValidationTicket, Gaspillage
   ui/                    # thème (tokens maquettes), composants, format
 supabase/
   config.toml, migrations/ (ia_quotas + consommer_quota)
@@ -96,11 +98,27 @@ tests/                   # vitest
 - **Moteur IA** : ticket → articles structurés ; dictée → actions ; assistant conversationnel → réponse + actions.
   Les actions sont exécutées **localement** par l'app (`features/ai/actions.ts`, jamais de SQL côté IA) : `ajouter_stock`, `changer_niveau`, `retirer_stock`, `transferer`, `ajouter_liste`, `retirer_liste` (+ `consulter_stock` et `conseil_conservation` en lecture). Suppressions, jetés et transferts passent par une confirmation dans l'Assistant.
 
+## V2 — finitions des menus
+
+- **Repas cuisiné** : dans la Semaine, un repas prévu (jusqu’au soir même) peut être marqué « cuisiné » — les lots réservés sont décrémentés (quantité connue) ou passent à « bas » (quantité incertaine), mouvements `consomme`/`niveau` tracés, réservations libérées et courses des menus recalculées.
+- **Retour rapide** (aimé / trop long / bof) après le repas, stocké dans `retours_repas` et utilisé pour classer les suggestions.
+- **Batch cooking / menu de secours** : les portions restantes congelées créent un plat dans `plats_secours` ; l’écran Semaine liste le menu de secours et sert les portions une à une.
+- **Priorités** : section « À cuisiner en priorité » classant les recettes du répertoire selon les lots à périmer, les congelés de plus de 60 jours et les retours passés.
+- **Rappel de décongélation** : un repas du lendemain contenant un ingrédient encore congelé déclenche un rappel la veille au soir (19 h, hors absence) ou le matin même avant 8 h (destination /menus).
+
+## V3 — ménage
+
+- Table `taches_menage` (nom, pièce, fréquence 1–180 j, durée 1–240 min, essentielle, report, produit ménager associé, révision) et `menage_historique`.
+- Règles pures (`src/db/rules/menage.ts`) : priorité selon le retard, séance du soir = micro-tâches ≤ 15 min (2 max), séance week-end ≤ 60 min, **mode minimum** (essentielles seulement, 10 min en semaine / 25 min le week-end).
+- **Liens avec le stock** : frigo presque vide (≤ 1 lot) → nettoyage du frigo renforcé ; congélateur bas (≤ 2 lots) → dégivrage renforcé ; entretien des appareils (air fryer, micro-ondes, four, huile de friteuse) dans les tâches courantes.
+- **Produits ménagers** (`produits.type = 'menager'`) suivis via le stock ; les manquants (niveau bas/épuisé) s’ajoutent à la liste de courses en un geste (`ajouterMenagersAListe`).
+- **Fréquences auto-ajustées** : après 4 réalisations (3 intervalles), la médiane des intervalles remplace la fréquence si elle diffère (bornée 1–90 j).
+- Écran **Ménage** (nouvel onglet) : séance proposée, tâches courantes à ajouter, liste complète classée par priorité, ajout/édition, report à demain, retrait, produits ménagers, dernières réalisations.
+
 ## Reste à faire
 
-- [ ] Lecture photo/OCR réelle du ticket (l'écran « Photo du ticket » accepte pour l'instant le texte collé)
-- [ ] Notifications locales (péremption, rappel courses, plage d'absence) + écran Paramètres
-- [ ] V2 menus, V3 ménage
+- [ ] Propositions de nouvelles recettes rédigées par l’IA (variantes des plats habituels) — les suggestions actuelles s’appuient sur le répertoire, le stock et les retours ; l’analyse IA d’une recette (photo/dictée/texte) est en place
+- [ ] Notifications dédiées au ménage (la séance du jour n’est pas encore poussée en notification)
 
 ## Limites connues
 

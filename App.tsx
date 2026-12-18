@@ -68,6 +68,7 @@ import { AssistantScreen } from "./src/screens/Assistant";
 import { ConnexionScreen } from "./src/screens/Connexion";
 import { CoursesScreen } from "./src/screens/Courses";
 import { GaspillageScreen } from "./src/screens/Gaspillage";
+import { MenageScreen } from "./src/screens/Menage";
 import { StockScreen } from "./src/screens/Stock";
 import { TicketTexteScreen } from "./src/screens/TicketTexte";
 import { ValidationTicketScreen } from "./src/screens/ValidationTicket";
@@ -77,7 +78,7 @@ import { heureCourte } from "./src/ui/format";
 import { MenusScreen } from "./src/screens/Menus";
 
 type Route =
-  | { nom: "accueil" | "stock" | "courses" | "menus" | "assistant"; zone?: Zone }
+  | { nom: "accueil" | "stock" | "courses" | "menus" | "menage" | "assistant"; zone?: Zone }
   | { nom: "ticket"; etape: "saisie" | "validation" }
   | { nom: "gaspillage" };
 
@@ -101,6 +102,7 @@ function useDomaState() {
   const route: Route = chemin === "/ticket" ? { nom: "ticket", etape: "saisie" }
     : chemin === "/validation" ? { nom: "ticket", etape: "validation" }
     : chemin === "/gaspillage" ? { nom: "gaspillage" }
+    : chemin === "/menage" ? { nom: "menage" }
     : ["/menus", "/courses-menus", "/recettes", "/recette", "/edition-recette", "/preferences-cuisine"].includes(chemin) ? { nom: "menus" }
     : { nom: chemin === "/stock" ? "stock" : chemin === "/courses" ? "courses" : chemin === "/assistant" ? "assistant" : "accueil", zone: params.zone };
   const setRoute = useCallback((cible: Route) => {
@@ -178,7 +180,7 @@ function useDomaState() {
 
   useEffect(() => {
     if (chargement || erreur) return;
-    void reconcilierNotifications(calculerRappels(stock, liste, preferences, new Date(), null, exceptions)).catch((e) => setMessage(e instanceof Error ? e.message : "Planification des rappels impossible."));
+    void reconcilierNotifications(calculerRappels(stock, liste, preferences, new Date(), null, exceptions, menus.repas)).catch((e) => setMessage(e instanceof Error ? e.message : "Planification des rappels impossible."));
   }, [stock, liste, preferences, exceptions, chargement, erreur]);
 
   useEffect(() => {
@@ -188,7 +190,7 @@ function useDomaState() {
     void import("expo-notifications").then(async (n) => {
       const ouvrir = (reponse: import("expo-notifications").NotificationResponse) => {
         const destination = reponse.notification.request.content.data?.destination;
-        if (destination === "/stock" || destination === "/courses") router.navigate(destination);
+        if (destination === "/stock" || destination === "/courses" || destination === "/menus") router.navigate(destination);
       };
       if (!actif) return;
       const abonnement = n.addNotificationResponseReceivedListener(ouvrir);
@@ -568,6 +570,8 @@ export function DomaPage() {
             )}
 
             {route.nom === "menus" && <MenusScreen key={foyerCourant} planning={menus} stock={stock} foyerId={foyerCourant} catalogue={catalogue} iaDisponible={!supabaseConfigure || Boolean(session)} signaler={setMessage} onChangement={rafraichir} />}
+
+            {route.nom === "menage" && <MenageScreen key={foyerCourant} foyerId={foyerCourant} stock={stock} catalogue={catalogue} onChangement={rafraichir} />}
 
             {route.nom === "assistant" && (
               <AssistantScreen

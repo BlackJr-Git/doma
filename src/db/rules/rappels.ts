@@ -1,8 +1,9 @@
 import type { Preferences } from "../repositories/parametres";
 import type { ExceptionRappel } from "../repositories/rappels";
 import type { ListeCourse, StockActif } from "../types";
+import type { Repas } from "../menus";
 
-export interface Rappel { cle: string; date: Date; titre: string; texte: string; destination: "/stock" | "/courses"; lots: string[]; raison?: string }
+export interface Rappel { cle: string; date: Date; titre: string; texte: string; destination: "/stock" | "/courses" | "/menus"; lots: string[]; raison?: string }
 const minutes = (heure: string) => { const [h, m] = heure.split(":").map(Number); return h * 60 + m; };
 export function pendantAbsence(date: Date, p: Preferences): boolean {
   const debut = minutes(p.absenceDebut);
@@ -24,7 +25,7 @@ function aHeure(jour: Date, heure: string) {
   date.setHours(h, m, 0, 0);
   return date;
 }
-export function calculerRappels(stock: StockActif[], liste: ListeCourse[], p: Preferences, maintenant = new Date(), dernierControle?: string | null, exceptions: ExceptionRappel[] = []): Rappel[] {
+export function calculerRappels(stock: StockActif[], liste: ListeCourse[], p: Preferences, maintenant = new Date(), dernierControle?: string | null, exceptions: ExceptionRappel[] = [], repas: Repas[] = []): Rappel[] {
   if (!p.notifications) return [];
   const rappels: Rappel[] = [];
   const disponibles = stock.filter((s) => s.statut === "actif" && !s.deleted_at && s.niveau !== "epuise");
@@ -47,6 +48,22 @@ export function calculerRappels(stock: StockActif[], liste: ListeCourse[], p: Pr
     const soir = prochainHoraireAutorise(aHeure(jour, "18:30"), p);
     const ancien = disponibles.find((s) => autorise(s.id, "controle", soir) && s.zone === "frigo" && soir.getTime() - new Date(s.date_entree).getTime() > 5 * 86400000);
     if (ancien && dernierControle !== cleJour(soir) && soir > maintenant) rappels.push({ cle: `controle:${cleJour(soir)}`, date: soir, titre: "Une petite vérification", raison: "Ce lot est au frigo depuis plus de cinq jours. Il s’agit d’une vérification, pas d’une date limite.", texte: `Il vous reste ${ancien.nom.toLowerCase()} ?`, destination: "/stock", lots: [ancien.id] });
+  }
+  // Rappels de décongélation (V2) : un repas prévu demain avec un ingrédient
+  // encore congelé → la veille au soir (19h, hors absence) ou le matin même avant 8h.
+  const congelés = disponibles.filter((s) => s.zone === "congelateur");
+  for (const ligne of repas) {
+    const contenu = ligne.recette;
+    if (ligne.statut !== "prevu" || ligne.type !== "recette" || !contenu) continue;
+    const auCongel = congelés.filter((lot) => contenu.ingredients.some((i) => (i.produitId && i.produitId === lot.produit_id) || lot.nom.toLocaleLowerCase() === i.libelle.trim().toLocaleLowerCase()));
+    if (!auCongel.length) continue;
+    const soir = new Date(`${ligne.dateSoir}T12:00:00`); soir.setDate(soir.getDate() - 1); soir.setHours(19, 0, 0, 0);
+    const veille = prochainHoraireAutorise(soir, p);
+    const matin = prochainHoraireAutorise(aHeure(new Date(`${ligne.dateSoir}T12:00:00`), p.rappelMatin), p);
+    const date = veille.getTime() > maintenant.getTime() ? veille : matin.getTime() > maintenant.getTime() ? matin : null;
+    if (!date) continue;
+    const cle = `decongelation:${ligne.dateSoir}:${ligne.id}`;
+    rappels.push({ cle, date, titre: "À sortir du congélateur", raison: "Un repas prévu utilise un ingrédient encore congelé : sortez-le à l’avance pour qu’il décongèle tranquillement.", texte: `${contenu.titre} · ${auCongel.map((l) => l.nom).slice(0, 4).join(", ")}`, destination: "/menus", lots: auCongel.map((l) => l.id) });
   }
   return [...new Map(rappels.map((r) => [r.cle, r])).values()].sort((a, b) => a.date.getTime() - b.date.getTime());
 }

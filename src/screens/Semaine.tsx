@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { getDatabasePourFoyer } from "../db/client";
@@ -7,7 +7,9 @@ import { jourLocal, type ReservationIngredient } from "../db/rules/reservations"
 import { annulerRepas, confirmerRepas, preparerRepas, type ApercuRepas, type Planning } from "../db/repositories/menus";
 import type { listerRecettes } from "../db/repositories/recettes";
 import type { PreferencesCuisine } from "../db/repositories/preferencesCuisine";
-import type { StockActif } from "../db/types";
+import type { AvisRepas, PlatSecours, RetourRepas, StockActif } from "../db/types";
+import { cuisinerRepas, enregistrerRetour, listerCandidatesRecettes, listerPlatsSecours, listerRetours, servirPlatSecours } from "../db/repositories/finitionsMenus";
+import { platsDeSecoursDisponibles, portionsCongelables, suggererRecettes, type RecetteCandidate } from "../db/rules/priorites";
 import { useOperation } from "../features/menus/useOperation";
 import { FormulaireDefilant } from "../ui/clavier";
 import { Bouton, Champ, MessageErreur } from "../ui/formulaires";
@@ -29,6 +31,18 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
   const [recherche, setRecherche] = useState(""); const [actualiser, setActualiser] = useState(false);
   const [apercu, setApercu] = useState<ApercuRepas | null>(null); const [confirmerAnnulation, setConfirmerAnnulation] = useState(false);
   const operation = useOperation("Vérifiez le soir (AAAA-MM-JJ), la recette et un nombre entier de portions entre 1 et 100.");
+  const [extras, setExtras] = useState<{ retours: RetourRepas[]; plats: PlatSecours[]; candidats: RecetteCandidate[] }>({ retours: [], plats: [], candidats: [] });
+  const [cuissonOuverte, setCuissonOuverte] = useState(false);
+  const [retourAvis, setRetourAvis] = useState<AvisRepas | null>(null);
+  const [portionsCongelees, setPortionsCongelees] = useState("0");
+  const chargerExtras = useCallback(async () => {
+    const { db } = await getDatabasePourFoyer(foyerId);
+    const [retours, plats, candidats] = await Promise.all([listerRetours(db, foyerId), listerPlatsSecours(db, foyerId), listerCandidatesRecettes(db, foyerId)]);
+    setExtras({ retours, plats, candidats });
+  }, [foyerId]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void chargerExtras().catch(() => undefined); }, [chargerExtras]);
+  const changement = async () => { await onChangement(); await chargerExtras(); };
   const actifs = useMemo(() => planning.repas.filter((r) => r.statut !== "annule"), [planning.repas]);
   const parJour = new Map(actifs.map((r) => [r.dateSoir, r]));
   const candidats = recettes.filter((r) => r.titre.toLocaleLowerCase().includes(recherche.trim().toLocaleLowerCase())).slice(0, 10);
@@ -40,6 +54,7 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     setSelection({ date, repas }); setDateSoir(date); setType(repas?.type ?? "recette"); setRecetteId(repas?.recetteId ?? "");
     setPortions(String(repas?.portions ?? preferences.portions)); setLibelle(repas?.titre ?? "");
     setApercu(null); setConfirmerAnnulation(false); setActualiser(false); setRecherche("");
+    setCuissonOuverte(false); setRetourAvis(null); setPortionsCongelees("0");
   };
   const changer = (action: () => void) => { setApercu(null); setConfirmerAnnulation(false); action(); };
   const preparer = () => void operation.executer(async (verifier) => {
@@ -50,13 +65,42 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
   const enregistrer = () => void operation.executer(async (verifier) => {
     if (!apercu) return;
     const { db } = await getDatabasePourFoyer(foyerId); verifier();
-    await confirmerRepas(db, foyerId, apercu); verifier(); await onChangement(); verifier(); setSemaine(semaineDu(apercu.ligne.date_soir)); setSelection(null); setApercu(null);
+    await confirmerRepas(db, foyerId, apercu); verifier(); await changement(); verifier(); setSemaine(semaineDu(apercu.ligne.date_soir)); setSelection(null); setApercu(null);
   });
   const annuler = () => void operation.executer(async (verifier) => {
     if (!selection?.repas) return;
     const { db } = await getDatabasePourFoyer(foyerId); verifier();
-    await annulerRepas(db, foyerId, selection.repas.id, selection.repas.revision); verifier(); await onChangement(); verifier(); setSelection(null);
+    await annulerRepas(db, foyerId, selection.repas.id, selection.repas.revision); verifier(); await changement(); verifier(); setSelection(null);
   });
+  const cuisiner = () => void operation.executer(async (verifier) => {
+    if (!selection?.repas) return;
+    const { db } = await getDatabasePourFoyer(foyerId); verifier();
+    await cuisinerRepas(db, foyerId, selection.repas.id, selection.repas.revision); verifier();
+    await changement(); verifier(); setSelection(null); setCuissonOuverte(false);
+  });
+  const enregistrerAvis = () => void operation.executer(async (verifier) => {
+    if (!selection?.repas || !retourAvis) return;
+    const valeur = Number(portionsCongelees);
+    const n = Number.isInteger(valeur) ? portionsCongelables(selection.repas.portions, valeur) : 0;
+    const { db } = await getDatabasePourFoyer(foyerId); verifier();
+    await enregistrerRetour(db, foyerId, { repasId: selection.repas.id, recetteId: selection.repas.recetteId, titre: selection.repas.titre, avis: retourAvis, portionsCongelees: n }); verifier();
+    await changement(); verifier(); setSelection(null); setRetourAvis(null); setPortionsCongelees("0");
+  });
+  const servir = (plat: PlatSecours) => void operation.executer(async (verifier) => {
+    const { db } = await getDatabasePourFoyer(foyerId); verifier();
+    await servirPlatSecours(db, foyerId, plat.id); verifier(); await changement();
+  });
+  const suggestions = useMemo(() => suggererRecettes(extras.candidats, stock, extras.retours, new Date()).slice(0, 3), [extras, stock]);
+  const platsSecours = useMemo(() => platsDeSecoursDisponibles(extras.plats), [extras.plats]);
+  const choisirSuggestion = (recetteId: string) => {
+    if (operation.occupe) return;
+    const r = recettes.find((x) => x.id === recetteId);
+    if (!r) return;
+    const libre = semaine.find((j) => !parJour.has(j) && j >= aujourdHui) ?? semaine.find((j) => !parJour.has(j));
+    if (!libre) { ouvrir(semaine[0]); return; }
+    setSelection({ date: libre, repas: null }); setDateSoir(libre); setType("recette"); setRecetteId(recetteId); setPortions(String(preferences.configurees ? preferences.portions : r.portions)); setLibelle("");
+    setApercu(null); setConfirmerAnnulation(false); setActualiser(false); setRecherche(""); setCuissonOuverte(false); setRetourAvis(null); setPortionsCongelees("0");
+  };
   const ligneReservation = (r: ReservationIngredient) => <View key={`${r.besoin.repasId}:${r.besoin.ingredientCle}`} style={st.ingredient}>
     <Text style={T.titleSm}>{r.besoin.libelle} · {quantite(r.besoin.quantite, r.besoin.unite)}</Text>
     <Text style={T.bodyVariant}>{etats[r.etat]}{r.manquant !== null && r.manquant > 0 ? ` : ${quantite(r.manquant, r.besoin.unite)}` : ""}{r.partage ? " · lot partagé, à vérifier" : ""}</Text>
@@ -68,6 +112,24 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     <Text accessibilityRole="header" style={T.headline}>{new Date(`${semaine[0]}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} – {new Date(`${semaine[6]}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}</Text>
     <View style={st.navigation}><View style={st.flex}><Bouton texte="Précédente" label="Semaine précédente" secondaire disabled={operation.occupe || selection !== null} onPress={() => { setSelection(null); setSemaine(semaineDu(decaler(semaine[0], -7))); }} /></View><View style={st.flex}><Bouton texte="Suivante" label="Semaine suivante" secondaire disabled={operation.occupe || selection !== null} onPress={() => { setSelection(null); setSemaine(semaineDu(decaler(semaine[0], 7))); }} /></View></View>
     {!selection ? <Bouton texte="Préparer les courses de cette semaine" secondaire onPress={() => router.push({ pathname: "/courses-menus", params: { debut: semaine[0] } })} /> : null}
+    {!selection && suggestions.length ? <View style={st.section}>
+      <Text accessibilityRole="header" style={T.headline}>À cuisiner en priorité</Text>
+      <Text style={T.bodyVariant}>Vos recettes qui écoulent les produits à périmer et les congelés anciens.</Text>
+      {suggestions.map((s) => <View key={s.recette.id} style={st.suggestion}>
+        <Text style={T.titleMd}>{s.recette.titre}</Text>
+        <Text style={T.bodyVariant}>{[s.raisons.slice(0, 2).join(" · "), s.lots.map((l) => l.lot.nom).slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</Text>
+        <Bouton texte="Prévoir ce plat" secondaire disabled={operation.occupe} onPress={() => choisirSuggestion(s.recette.id)} />
+      </View>)}
+    </View> : null}
+    {!selection && platsSecours.length ? <View style={st.section}>
+      <Text accessibilityRole="header" style={T.headline}>Menu de secours</Text>
+      <Text style={T.bodyVariant}>Vos plats maison congelés, prêts à réchauffer les soirs pressés.</Text>
+      {platsSecours.map((p) => <View key={p.id} style={st.suggestion}>
+        <Text style={T.titleMd}>{p.titre}</Text>
+        <Text style={T.bodyVariant}>{p.portions} portion{p.portions > 1 ? "s" : ""} · congelé le {new Date(p.date_congelation).toLocaleDateString("fr-FR")}</Text>
+        <Bouton texte="Servi (une portion)" secondaire disabled={operation.occupe} onPress={() => servir(p)} label={`Servir une portion de ${p.titre}`} />
+      </View>)}
+    </View> : null}
     {!selection && semaine.map((jour) => {
       const r = parJour.get(jour); const besoins = planning.reservations.filter((b) => b.besoin.repasId === r?.id);
       const incertains = besoins.filter((b) => b.etat === "incertain").length; const manquants = besoins.filter((b) => ["manquant", "partiel"].includes(b.etat)).length;
@@ -79,7 +141,13 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     })}
     {selection ? <View style={st.edition}>
       <Text accessibilityRole="header" style={T.headline}>{selection.repas ? "Modifier ce soir" : "Prévoir ce soir"}</Text>
-      {selection.repas?.statut === "cuisine" ? <Text style={T.bodyVariant}>Ce repas est déjà cuisiné et n’est plus modifiable ici.</Text> : <>
+      {selection.repas?.statut === "cuisine" ? <View style={st.section}>
+        <Text style={T.bodyVariant}>Ce repas est cuisiné et le stock a été ajusté. Un retour rapide aide Doma à proposer mieux la prochaine fois ; rien n’est obligatoire.</Text>
+        <View style={st.navigation}>{([["aime", "Aimé"], ["trop_long", "Trop long"], ["bof", "Bof"]] as [AvisRepas, string][]).map(([v, l]) => <View key={v} style={st.choix}><Bouton texte={retourAvis === v ? `Choisi : ${l}` : l} secondaire={retourAvis !== v} disabled={operation.occupe} onPress={() => setRetourAvis(v)} /></View>)}</View>
+        {selection.repas.portions ? <><Champ label="Portions restantes à congeler (facultatif)" value={portionsCongelees} keyboardType="number-pad" editable={!operation.occupe} onChangeText={setPortionsCongelees} /><Text style={T.bodyVariant}>Elles rejoindront votre menu de secours.</Text></> : null}
+        <MessageErreur texte={operation.erreur} />
+        <Bouton texte="Enregistrer le retour" disabled={operation.occupe || !retourAvis} onPress={enregistrerAvis} />
+      </View> : <>
         <Champ label="Soir (AAAA-MM-JJ)" value={dateSoir} editable={!operation.occupe} onChangeText={(v) => changer(() => setDateSoir(v))} autoCapitalize="none" />
         <View style={st.navigation}>{(Object.keys(noms) as Repas["type"][]).map((v) => <View key={v} style={st.choix}><Bouton texte={noms[v]} secondaire={type !== v} disabled={operation.occupe} onPress={() => changer(() => { setType(v); setLibelle(""); })} /></View>)}</View>
         {type === "recette" ? <>
@@ -101,6 +169,12 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
           {apercu.courses ? <><Text style={T.titleMd}>Conséquences sur les courses liées</Text><ImpactCoursesMenus impact={apercu.courses} /></> : null}
           <Bouton texte={operation.occupe ? "Enregistrement…" : "Valider ce repas"} disabled={operation.occupe} onPress={enregistrer} />
         </View> : <Bouton texte={operation.occupe ? "Calcul…" : "Vérifier les réservations"} disabled={operation.occupe} onPress={preparer} />}
+        {selection.repas && selection.repas.dateSoir <= aujourdHui ? cuissonOuverte ? <View style={st.section}>
+          <Text style={T.titleMd}>Marquer « {selection.repas.titre} » comme cuisiné ?</Text>
+          <Text style={T.bodyVariant}>Les ingrédients réservés seront déduits du stock (quantité connue) ou passeront à « bas » (quantité incertaine). Vous pourrez ensuite donner votre avis et congeler les portions restantes.</Text>
+          <Bouton texte={operation.occupe ? "Enregistrement…" : "Confirmer : c’est cuisiné"} disabled={operation.occupe} onPress={cuisiner} />
+          <Bouton texte="Annuler" secondaire disabled={operation.occupe} onPress={() => setCuissonOuverte(false)} />
+        </View> : <Bouton texte="Marquer comme cuisiné" secondaire disabled={operation.occupe} onPress={() => { setApercu(null); setCuissonOuverte(true); }} /> : null}
         {selection.repas ? confirmerAnnulation ? <><Text style={T.bodyVariant}>Annuler libérera ses réservations et retirera ses seuls besoins non achetés. Les ajouts indépendants et les achats déjà effectués restent conservés.</Text><Bouton texte="Confirmer l’annulation du repas" disabled={operation.occupe} onPress={annuler} /></> : <Bouton texte="Annuler ce repas" secondaire disabled={operation.occupe} onPress={() => { setApercu(null); setConfirmerAnnulation(true); }} /> : null}
       </>}
       <Bouton texte="Fermer sans modifier le planning" secondaire disabled={operation.occupe} onPress={() => { setSelection(null); setApercu(null); }} />
@@ -108,4 +182,4 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     {!selection && !actifs.some((r) => r.dateSoir >= semaine[0] && r.dateSoir <= semaine[6]) ? <Text style={T.bodyVariant}>Une semaine vide, c’est aussi possible. Touchez un soir pour y prévoir un plat que vous aimez déjà.</Text> : null}
   </FormulaireDefilant>;
 }
-const st = StyleSheet.create({ page: { padding: S.page, gap: S.lg, paddingBottom: S.section }, navigation: { flexDirection: "row", flexWrap: "wrap", gap: S.sm }, flex: { flex: 1, minWidth: 120 }, choix: { minWidth: 100, flexGrow: 1 }, soir: { paddingVertical: S.lg, paddingHorizontal: S.sm, gap: S.xs, borderBottomWidth: 1, borderBottomColor: C.outlineVariant }, edition: { gap: S.md, paddingTop: S.section }, apercu: { gap: S.md, paddingVertical: S.md }, ingredient: { gap: S.xs, paddingVertical: S.sm } });
+const st = StyleSheet.create({ section: { gap: S.sm, paddingVertical: S.sm }, suggestion: { gap: S.xs, paddingVertical: S.sm, borderBottomWidth: 1, borderBottomColor: C.outlineVariant }, page: { padding: S.page, gap: S.lg, paddingBottom: S.section }, navigation: { flexDirection: "row", flexWrap: "wrap", gap: S.sm }, flex: { flex: 1, minWidth: 120 }, choix: { minWidth: 100, flexGrow: 1 }, soir: { paddingVertical: S.lg, paddingHorizontal: S.sm, gap: S.xs, borderBottomWidth: 1, borderBottomColor: C.outlineVariant }, edition: { gap: S.md, paddingTop: S.section }, apercu: { gap: S.md, paddingVertical: S.md }, ingredient: { gap: S.xs, paddingVertical: S.sm } });

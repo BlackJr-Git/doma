@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import BubbleChatIcon from "@hugeicons/core-free-icons/BubbleChatIcon";
+import CleaningBucketIcon from "@hugeicons/core-free-icons/CleaningBucketIcon";
 import CloudOffIcon from "@hugeicons/core-free-icons/CloudOffIcon";
 import CottageIcon from "@hugeicons/core-free-icons/CottageIcon";
 import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
@@ -14,7 +15,7 @@ import Restaurant01Icon from "@hugeicons/core-free-icons/Restaurant01Icon";
 
 import { C, F, R, S, T } from "./theme";
 
-export type Onglet = "accueil" | "stock" | "courses" | "menus" | "assistant";
+export type Onglet = "accueil" | "stock" | "courses" | "menus" | "menage" | "assistant";
 
 /** En-tête des écrans racine : marque Doma + pastille de statut (+ déconnexion). */
 export function Entete({ statut, onDeconnexion }: { statut: string; onDeconnexion?: () => void }) {
@@ -158,10 +159,11 @@ const ONGLETS: { cle: Onglet; label: string; icone: IconSvgElement }[] = [
   { cle: "stock", label: "Stock", icone: FridgeIcon },
   { cle: "courses", label: "Courses", icone: ShoppingCart01Icon },
   { cle: "menus", label: "Menus", icone: Restaurant01Icon },
+  { cle: "menage", label: "Ménage", icone: CleaningBucketIcon },
   { cle: "assistant", label: "Assistant", icone: BubbleChatIcon },
 ];
 
-/** Barre de navigation principale (4 onglets). */
+/** Barre de navigation principale. */
 export function NavBas({ onglet, onChange }: { onglet: Onglet; onChange: (o: Onglet) => void }) {
   return (
     <View style={st.nav}>
