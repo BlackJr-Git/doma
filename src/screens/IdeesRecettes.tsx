@@ -13,7 +13,7 @@ import { proposerRecettes, type PropositionRecetteIA } from "../features/ai/clie
 import { FormulaireDefilant } from "../ui/clavier";
 import { EnteteRetour } from "../ui/composants";
 import { Bouton, MessageErreur } from "../ui/formulaires";
-import { C, R, S, T } from "../ui/theme";
+import { C, O, R, S, T } from "../ui/theme";
 
 interface ResumeRecette { id: string; titre: string; portions: number; preparationMin: number | null; cuissonMin: number | null; revision: number }
 
@@ -227,7 +227,7 @@ export function IdeesRecettesScreen({ foyerId, stock, catalogue, recettes, iaDis
 }
 
 const st = StyleSheet.create({
-  carte: { gap: S.sm, backgroundColor: C.surfaceLowest, borderRadius: R.lg, borderWidth: 1, borderColor: C.outlineVariant, padding: S.md },
+  carte: { gap: S.sm, backgroundColor: C.surfaceLowest, borderRadius: R.lg, borderWidth: 1, borderColor: C.hairline, padding: S.md, ...O.carte },
   meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   detail: { minHeight: 44, justifyContent: "center" },
   squelette: { backgroundColor: C.surfaceContainer, borderRadius: R.sm },

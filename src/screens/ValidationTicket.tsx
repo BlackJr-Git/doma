@@ -14,7 +14,7 @@ import type { EditionTicket } from "../db/repositories/brouillons";
 import { Bouton } from "../ui/formulaires";
 import type { LigneTicket } from "../features/ticket/ticket";
 import { EnteteRetour } from "../ui/composants";
-import { C, F, R, S, T } from "../ui/theme";
+import { C, F, O, R, S, T } from "../ui/theme";
 import { heureCourte, libelleZone } from "../ui/format";
 
 export type { LigneTicket };
@@ -274,9 +274,10 @@ const st = StyleSheet.create({
   liste: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     overflow: "hidden",
+    ...O.carte,
   },
   ligne: {
     flexDirection: "row",
@@ -314,7 +315,7 @@ const st = StyleSheet.create({
   pied: {
     backgroundColor: C.surfaceLowest,
     borderTopWidth: 1,
-    borderTopColor: C.outlineVariant,
+    borderTopColor: C.hairline,
     paddingHorizontal: S.page,
     paddingVertical: S.md,
   },

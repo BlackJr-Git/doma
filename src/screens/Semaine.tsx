@@ -13,7 +13,7 @@ import { platsDeSecoursDisponibles, portionsCongelables, suggererRecettes, type 
 import { useOperation } from "../features/menus/useOperation";
 import { FormulaireDefilant } from "../ui/clavier";
 import { Bouton, Champ, MessageErreur } from "../ui/formulaires";
-import { C, S, T } from "../ui/theme";
+import { C, O, R, S, T } from "../ui/theme";
 import { ImpactCoursesMenus, quantiteMenu as quantite } from "./ImpactCoursesMenus";
 
 type ResumeRecette = Awaited<ReturnType<typeof listerRecettes>>[number];
@@ -116,30 +116,30 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
       <Text accessibilityRole="header" style={T.headline}>À cuisiner en priorité</Text>
       <Text style={T.bodyVariant}>Vos recettes qui écoulent les produits à périmer et les congelés anciens.</Text>
       <Bouton texte="Plus d’idées de plats avec l’IA" secondaire disabled={operation.occupe} onPress={() => router.push("/idees-recettes")} />
-      {suggestions.map((s) => <View key={s.recette.id} style={st.suggestion}>
+      <View style={st.suggestions}>{suggestions.map((s) => <View key={s.recette.id} style={st.suggestion}>
         <Text style={T.titleMd}>{s.recette.titre}</Text>
         <Text style={T.bodyVariant}>{[s.raisons.slice(0, 2).join(" · "), s.lots.map((l) => l.lot.nom).slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</Text>
         <Bouton texte="Prévoir ce plat" secondaire disabled={operation.occupe} onPress={() => choisirSuggestion(s.recette.id)} />
-      </View>)}
+      </View>)}</View>
     </View> : null}
     {!selection && platsSecours.length ? <View style={st.section}>
       <Text accessibilityRole="header" style={T.headline}>Menu de secours</Text>
       <Text style={T.bodyVariant}>Vos plats maison congelés, prêts à réchauffer les soirs pressés.</Text>
-      {platsSecours.map((p) => <View key={p.id} style={st.suggestion}>
+      <View style={st.suggestions}>{platsSecours.map((p) => <View key={p.id} style={st.suggestion}>
         <Text style={T.titleMd}>{p.titre}</Text>
         <Text style={T.bodyVariant}>{p.portions} portion{p.portions > 1 ? "s" : ""} · congelé le {new Date(p.date_congelation).toLocaleDateString("fr-FR")}</Text>
         <Bouton texte="Servi (une portion)" secondaire disabled={operation.occupe} onPress={() => servir(p)} label={`Servir une portion de ${p.titre}`} />
-      </View>)}
+      </View>)}</View>
     </View> : null}
-    {!selection && semaine.map((jour) => {
+    {!selection ? <View style={st.soirs}>{semaine.map((jour) => {
       const r = parJour.get(jour); const besoins = planning.reservations.filter((b) => b.besoin.repasId === r?.id);
       const incertains = besoins.filter((b) => b.etat === "incertain").length; const manquants = besoins.filter((b) => ["manquant", "partiel"].includes(b.etat)).length;
-      return <Pressable key={jour} accessibilityRole="button" accessibilityLabel={`${dateLisible(jour)}, ${r?.titre ?? "Rien de prévu"}`} accessibilityState={{ disabled: operation.occupe }} disabled={operation.occupe} onPress={() => ouvrir(jour)} style={({ pressed }) => [st.soir, { backgroundColor: pressed ? C.surfaceLow : C.surface, opacity: operation.occupe ? 0.5 : 1 }]}>
+      return <Pressable key={jour} accessibilityRole="button" accessibilityLabel={`${dateLisible(jour)}, ${r?.titre ?? "Rien de prévu"}`} accessibilityState={{ disabled: operation.occupe }} disabled={operation.occupe} onPress={() => ouvrir(jour)} style={({ pressed }) => [st.soir, pressed && { backgroundColor: C.surfaceLow }, { opacity: operation.occupe ? 0.5 : 1 }]}>
         <Text style={[T.labelMd, jour === aujourdHui && { color: C.primary }]}>{dateLisible(jour)}{jour === aujourdHui ? " · aujourd’hui" : ""}</Text>
         <Text style={T.titleMd}>{r?.titre ?? "Laisser de la place"}</Text>
         <Text style={T.bodyVariant}>{!r ? "Choisir un repas, des restes ou une sortie" : r.statut === "cuisine" ? "Cuisiné" : jour < aujourdHui ? "Soir passé · à replanifier" : r.type !== "recette" ? noms[r.type] : `${manquants ? `${manquants} ingrédient${manquants > 1 ? "s" : ""} manquant${manquants > 1 ? "s" : ""}` : incertains ? "Disponibilité à vérifier" : "Stock estimé disponible"}${incertains ? ` · ${incertains} à confirmer` : ""}`}</Text>
       </Pressable>;
-    })}
+    })}</View> : null}
     {selection ? <View style={st.edition}>
       <Text accessibilityRole="header" style={T.headline}>{selection.repas ? "Modifier ce soir" : "Prévoir ce soir"}</Text>
       {selection.repas?.statut === "cuisine" ? <View style={st.section}>
@@ -183,4 +183,17 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     {!selection && !actifs.some((r) => r.dateSoir >= semaine[0] && r.dateSoir <= semaine[6]) ? <Text style={T.bodyVariant}>Une semaine vide, c’est aussi possible. Touchez un soir pour y prévoir un plat que vous aimez déjà.</Text> : null}
   </FormulaireDefilant>;
 }
-const st = StyleSheet.create({ section: { gap: S.sm, paddingVertical: S.sm }, suggestion: { gap: S.xs, paddingVertical: S.sm, borderBottomWidth: 1, borderBottomColor: C.outlineVariant }, page: { padding: S.page, gap: S.lg, paddingBottom: S.section }, navigation: { flexDirection: "row", flexWrap: "wrap", gap: S.sm }, flex: { flex: 1, minWidth: 120 }, choix: { minWidth: 100, flexGrow: 1 }, soir: { paddingVertical: S.lg, paddingHorizontal: S.sm, gap: S.xs, borderBottomWidth: 1, borderBottomColor: C.outlineVariant }, edition: { gap: S.md, paddingTop: S.section }, apercu: { gap: S.md, paddingVertical: S.md }, ingredient: { gap: S.xs, paddingVertical: S.sm } });
+const st = StyleSheet.create({
+  section: { gap: S.sm, paddingVertical: S.sm },
+  suggestions: { gap: S.sm },
+  suggestion: { gap: S.xs, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.lg, padding: S.lg, ...O.carte },
+  page: { padding: S.page, gap: S.lg, paddingBottom: S.section },
+  navigation: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
+  flex: { flex: 1, minWidth: 120 },
+  choix: { minWidth: 100, flexGrow: 1 },
+  soirs: { gap: S.sm },
+  soir: { padding: S.lg, gap: S.xs, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.lg, ...O.carte },
+  edition: { gap: S.md, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.lg, padding: S.lg, ...O.carte },
+  apercu: { gap: S.md, backgroundColor: C.surfaceLow, borderRadius: R.lg, padding: S.lg },
+  ingredient: { gap: S.xs, paddingVertical: S.sm },
+});

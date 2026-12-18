@@ -335,5 +335,5 @@ const st = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
   flex: { flex: 1, minWidth: 110 },
   ligne: { gap: S.xs, paddingVertical: S.md, borderBottomWidth: 1, borderBottomColor: C.outlineVariant },
-  encart: { backgroundColor: C.surfaceLow, borderRadius: R.md, padding: S.md, gap: S.xs },
+  encart: { backgroundColor: C.primaryTint, borderWidth: 1, borderColor: C.zoneFrigoBord, borderRadius: R.md, padding: S.md, gap: S.xs },
 });

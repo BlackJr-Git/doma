@@ -5,7 +5,7 @@ import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 
 import type { Jete } from "../db/repositories/stock";
 import { EnteteRetour } from "../ui/composants";
-import { C, R, S, T } from "../ui/theme";
+import { C, O, R, S, T } from "../ui/theme";
 import { dateHeure, libelleZone } from "../ui/format";
 
 interface Props {
@@ -73,17 +73,19 @@ const st = StyleSheet.create({
   resume: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     padding: S.lg,
     gap: S.sm,
+    ...O.carte,
   },
   liste: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     overflow: "hidden",
+    ...O.carte,
   },
   ligne: {
     flexDirection: "row",

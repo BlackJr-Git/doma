@@ -12,7 +12,7 @@ import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 
 import { Chip } from "../ui/composants";
-import { C, F, R, S, T } from "../ui/theme";
+import { C, F, O, R, S, T } from "../ui/theme";
 import {
   demanderAssistant,
   type ActionIA,
@@ -310,21 +310,23 @@ const st = StyleSheet.create({
     maxWidth: "92%",
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     borderBottomLeftRadius: R.sm,
     padding: S.lg,
     gap: S.sm,
+    ...O.carte,
   },
   metaDoma: { ...T.labelMd, color: C.primary },
   texteDoma: { ...T.body },
   carteAction: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     padding: S.lg,
     gap: S.md,
+    ...O.carte,
   },
   labelAction: { ...T.labelMd, color: C.secondary },
   actions: { flexDirection: "row", alignItems: "center", gap: S.sm },
@@ -356,6 +358,7 @@ const st = StyleSheet.create({
     borderRadius: R.full,
     padding: S.xs,
     paddingLeft: S.md,
+    ...O.carte,
   },
   champ: { flex: 1, fontFamily: F.regular, fontSize: 14, color: C.onSurface, paddingVertical: 4 },
   iconeClair: {

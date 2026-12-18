@@ -46,3 +46,6 @@ server/.env
 
 # CLI Supabase (état local)
 supabase/.temp/
+
+# outillage design local (skill impeccable)
+.claude/

@@ -13,7 +13,7 @@ import { coursesPourMagasin } from "../db/rules/magasin";
 import { Bouton, Champ, MessageErreur } from "../ui/formulaires";
 import type { EditionCourses, ListerListeFond } from "../db/repositories/courses";
 import { Chip, ChipAction } from "../ui/composants";
-import { C, F, R, S, T } from "../ui/theme";
+import { C, F, O, R, S, T } from "../ui/theme";
 import { heureCourte, libelleZone } from "../ui/format";
 
 type Filtre = "supermarche" | "marche" | "fond";
@@ -204,7 +204,7 @@ export function CoursesScreen({
                 {cochesMagasin.map((item, index) => (
                   <View
                     key={item.id}
-                    style={[st.ligneCoche, index > 0 && { borderTopWidth: 1, borderTopColor: C.outlineVariant }]}
+                    style={[st.ligneCoche, index > 0 && { borderTopWidth: 1, borderTopColor: C.hairline }]}
                   >
                     <View style={{ flex: 1, gap: S.xs }}>
                       <Text style={T.titleSm}>{item.libelle}</Text>
@@ -289,7 +289,7 @@ function Panier({
               {articles.map((item, index) => (
                 <View
                   key={item.id}
-                  style={[index > 0 && { borderTopWidth: 1, borderTopColor: C.outlineVariant }]}
+                  style={[index > 0 && { borderTopWidth: 1, borderTopColor: C.hairline }]}
                 >
                   <Pressable
                     disabled={occupes.includes(item.id)}
@@ -436,7 +436,7 @@ function ListeFond({
                 key={f.id}
                 style={[
                   st.ligneFond,
-                  index > 0 && { borderTopWidth: 1, borderTopColor: C.outlineVariant },
+                  index > 0 && { borderTopWidth: 1, borderTopColor: C.hairline },
                 ]}
               >
                 <View style={{ flex: 1, gap: S.xs }}>
@@ -506,7 +506,7 @@ function sousTitreArticle(item: ListeCourse): string {
 }
 
 const st = StyleSheet.create({
-  barreFond: { height: 6, borderRadius: R.full, backgroundColor: C.surfaceContainer, overflow: "hidden" },
+  barreFond: { height: 6, borderRadius: R.full, backgroundColor: C.surfaceHigh, overflow: "hidden" },
   barreRemplie: { height: 6, borderRadius: R.full, backgroundColor: C.success },
   contenu: { padding: S.page, paddingTop: S.lg, paddingBottom: 96, gap: S.xl },
   ligneTitre: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: S.sm },
@@ -515,9 +515,10 @@ const st = StyleSheet.create({
   liste: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     overflow: "hidden",
+    ...O.carte,
   },
   ligne: {
     flexDirection: "row",
@@ -552,10 +553,11 @@ const st = StyleSheet.create({
   formulaire: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     padding: S.lg,
     gap: S.md,
+    ...O.carte,
   },
   champ: {
     borderWidth: 1,
@@ -566,7 +568,7 @@ const st = StyleSheet.create({
     fontFamily: F.regular,
     fontSize: 14,
     color: C.onSurface,
-    backgroundColor: C.surface,
+    backgroundColor: C.surfaceLow,
   },
   boutonPrincipal: {
     alignItems: "center",

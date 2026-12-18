@@ -13,7 +13,7 @@ import { HugeiconsIcon } from "@hugeicons/react-native";
 import CottageIcon from "@hugeicons/core-free-icons/CottageIcon";
 
 import { supabase, supabaseConfigure } from "../features/auth/supabase";
-import { C, F, R, S, T } from "../ui/theme";
+import { C, F, O, R, S, T } from "../ui/theme";
 
 type Mode = "connexion" | "inscription";
 
@@ -196,10 +196,11 @@ const st = StyleSheet.create({
   carte: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     padding: S.lg,
     gap: S.md,
+    ...O.carte,
   },
   chips: { flexDirection: "row", gap: S.sm },
   chip: {

@@ -23,7 +23,7 @@ import Wardrobe01Icon from "@hugeicons/core-free-icons/Wardrobe01Icon";
 import { rechercherProduits } from "../db/rules/recherche";
 import { Bouton } from "../ui/formulaires";
 import type { Produit, ListeCourse, StockActif, Zone } from "../db/types";
-import { C, F, R, S, T } from "../ui/theme";
+import { C, F, O, R, S, T, ZONE_STYLE } from "../ui/theme";
 import { FormulaireDefilant } from "../ui/clavier";
 import { echeanceConsommation, libelleQuantite, libelleZone, nombreEnLettres, salutation } from "../ui/format";
 
@@ -223,6 +223,7 @@ export function AccueilScreen({
 
         <View style={st.tuiles}>
           <TuileZone
+            zone="frigo"
             icone={FridgeIcon}
             nombre={nbFrigo}
             titre="Frigo"
@@ -231,6 +232,7 @@ export function AccueilScreen({
             onPress={() => onOuvrirStock("frigo")}
           />
           <TuileZone
+            zone="congelateur"
             icone={SnowflakeIcon}
             nombre={nbCongel}
             titre="Congél."
@@ -239,6 +241,7 @@ export function AccueilScreen({
             onPress={() => onOuvrirStock("congelateur")}
           />
           <TuileZone
+            zone="placard"
             icone={Wardrobe01Icon}
             nombre={nbPlacard}
             titre="Placard"
@@ -253,7 +256,9 @@ export function AccueilScreen({
       <Pressable style={st.carteCourses} onPress={onOuvrirCourses}>
         <View style={st.enteteSection}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm }}>
-            <HugeiconsIcon icon={ShoppingCart01Icon} size={20} color={C.primary} strokeWidth={1.8} />
+            <View style={[st.badgeIcone, { backgroundColor: C.primaryTint }]}>
+              <HugeiconsIcon icon={ShoppingCart01Icon} size={18} color={C.primary} strokeWidth={1.9} />
+            </View>
             <Text style={T.titleMd}>Liste de courses</Text>
           </View>
           <HugeiconsIcon icon={ChevronRightIcon} size={20} color={C.onSurfaceVariant} strokeWidth={1.8} />
@@ -267,7 +272,9 @@ export function AccueilScreen({
       <Pressable style={st.carteCourses} onPress={onOuvrirGaspillage}>
         <View style={st.enteteSection}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm }}>
-            <HugeiconsIcon icon={Delete02Icon} size={20} color={C.primary} strokeWidth={1.8} />
+            <View style={[st.badgeIcone, { backgroundColor: C.secondaryTint }]}>
+              <HugeiconsIcon icon={Delete02Icon} size={18} color={C.secondary} strokeWidth={1.9} />
+            </View>
             <Text style={T.titleMd}>Gaspillage</Text>
           </View>
           <HugeiconsIcon icon={ChevronRightIcon} size={20} color={C.onSurfaceVariant} strokeWidth={1.8} />
@@ -283,6 +290,7 @@ export function AccueilScreen({
 }
 
 function TuileZone({
+  zone,
   icone,
   nombre,
   titre,
@@ -290,6 +298,7 @@ function TuileZone({
   couleurNote,
   onPress,
 }: {
+  zone: Zone;
   icone: IconSvgElement;
   nombre: number;
   titre: string;
@@ -297,11 +306,17 @@ function TuileZone({
   couleurNote: string;
   onPress: () => void;
 }) {
+  const zs = ZONE_STYLE[zone];
   return (
-    <Pressable style={({ pressed }) => [st.tuile, pressed && { backgroundColor: C.surfaceLow }]} onPress={onPress}>
+    <Pressable
+      style={({ pressed }) => [st.tuile, { backgroundColor: zs.fond, borderColor: zs.bord }, pressed && { opacity: 0.86 }]}
+      onPress={onPress}
+    >
       <View style={st.enteteSection}>
-        <HugeiconsIcon icon={icone} size={20} color={C.primary} strokeWidth={1.8} />
-        <Text style={T.monoSm}>{nombre}</Text>
+        <View style={[st.pastilleZone, { backgroundColor: C.surfaceLowest }]}>
+          <HugeiconsIcon icon={icone} size={18} color={zs.encre} strokeWidth={1.9} />
+        </View>
+        <Text style={[T.monoSm, { color: zs.encre }]}>{nombre}</Text>
       </View>
       <View style={{ gap: S.xs }}>
         <Text style={T.titleSm}>{titre}</Text>
@@ -319,10 +334,11 @@ const st = StyleSheet.create({
     gap: S.sm,
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     padding: S.sm,
     paddingLeft: S.md,
+    ...O.carte,
   },
   champ: { flex: 1, fontFamily: F.regular, fontSize: 14, color: C.onSurface, padding: 0 },
   boutonRondClair: {
@@ -347,10 +363,11 @@ const st = StyleSheet.create({
   carteProposition: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     padding: S.xl,
     gap: S.md,
+    ...O.carte,
   },
   ligneHaut: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: S.sm },
   actions: { flexDirection: "row", alignItems: "center", gap: S.sm, paddingTop: S.xs },
@@ -378,20 +395,33 @@ const st = StyleSheet.create({
   tuiles: { flexDirection: "row", gap: S.sm, alignItems: "stretch" },
   tuile: {
     flex: 1,
-    backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
     borderRadius: R.lg,
     padding: S.md,
     justifyContent: "space-between",
     gap: S.sm,
   },
+  pastilleZone: {
+    width: 32,
+    height: 32,
+    borderRadius: R.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeIcone: {
+    width: 34,
+    height: 34,
+    borderRadius: R.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   carteCourses: {
-    backgroundColor: C.surfaceLow,
+    backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     padding: S.lg,
     gap: S.sm,
+    ...O.carte,
   },
 });

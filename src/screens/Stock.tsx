@@ -23,7 +23,7 @@ import { filtrerStock, trierStock, type VueStock } from "../db/rules/recherche";
 import { Champ } from "../ui/formulaires";
 import { useDictee } from "../features/voice/useDictee";
 import { Chip, ChipAction } from "../ui/composants";
-import { C, F, R, S, T } from "../ui/theme";
+import { C, F, O, R, S, T, ZONE_STYLE } from "../ui/theme";
 import { echeanceConsommation, joursAvant, libelleQuantite, libelleZone } from "../ui/format";
 
 interface Props {
@@ -45,8 +45,8 @@ const ZONES: { cle: Zone; label: string; sousTitre: string }[] = [
 ];
 
 const NIVEAUX: Record<Niveau, { label: string; couleur: string; fond: string }> = {
-  ok: { label: "J'en ai", couleur: C.success, fond: C.surfaceLow },
-  bas: { label: "Il en reste peu", couleur: C.secondary, fond: C.surfaceLow },
+  ok: { label: "J'en ai", couleur: C.success, fond: C.successTint },
+  bas: { label: "Il en reste peu", couleur: C.secondary, fond: C.secondaryTint },
   epuise: { label: "Plus rien", couleur: C.onSurfaceVariant, fond: C.surfaceContainer },
 };
 
@@ -276,7 +276,7 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
 
       {/* Astuce rangement */}
       <View style={st.astuce}>
-        <HugeiconsIcon icon={TipsIcon} size={20} color={C.primary} strokeWidth={1.8} />
+        <HugeiconsIcon icon={TipsIcon} size={20} color={C.secondary} strokeWidth={1.8} />
         <Text style={[T.bodyVariant, { flex: 1, color: C.onSurfaceVariant }]}>
           <Text style={[T.titleSm, { color: C.onSurface }]}>Astuce rangement : </Text>
           gardez la coriandre et le persil dans un verre d’eau au frigo pour qu’ils tiennent plus longtemps.
@@ -286,7 +286,10 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
       {/* Zone courante */}
       <View style={{ gap: S.md }}>
         <View style={st.ligneTitre}>
-          <Text style={T.headline}>{zoneCourante.label}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm, flex: 1 }}>
+            <View style={[st.puceZone, { backgroundColor: ZONE_STYLE[zone].encre }]} />
+            <Text style={T.headline}>{zoneCourante.label}</Text>
+          </View>
           <Text style={T.labelMd}>{zoneCourante.sousTitre}</Text>
         </View>
 
@@ -299,7 +302,7 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
               return (
                 <View
                   key={item.id}
-                  style={[st.ligne, index > 0 && { borderTopWidth: 1, borderTopColor: C.outlineVariant }]}
+                  style={[st.ligne, index > 0 && { borderTopWidth: 1, borderTopColor: C.hairline }]}
                 >
                   <Pressable accessibilityRole="button" accessibilityLabel={`Détails de ${item.nom}`} onPress={() => router.push({ pathname: "/produit", params: { id: item.id } })} style={{ flex: 1, gap: S.xs, paddingVertical: 8 }}>
                     <Text style={T.titleSm}>{item.nom}</Text>
@@ -354,9 +357,9 @@ const st = StyleSheet.create({
   segment: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", gap: 2, borderRadius: R.sm, paddingVertical: S.xs },
   segmentActif: { backgroundColor: C.primary },
   info: {
-    backgroundColor: C.surfaceLow,
+    backgroundColor: C.primaryTint,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.zoneFrigoBord,
     borderRadius: R.md,
     paddingHorizontal: S.md,
     paddingVertical: S.sm,
@@ -364,10 +367,11 @@ const st = StyleSheet.create({
   formulaire: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     padding: S.lg,
     gap: S.md,
+    ...O.carte,
   },
   champ: {
     borderWidth: 1,
@@ -378,7 +382,7 @@ const st = StyleSheet.create({
     fontFamily: F.regular,
     fontSize: 14,
     color: C.onSurface,
-    backgroundColor: C.surface,
+    backgroundColor: C.surfaceLow,
   },
   ligneDictee: { flexDirection: "row", alignItems: "center", gap: S.sm },
   micro: {
@@ -414,19 +418,21 @@ const st = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: S.md,
-    backgroundColor: C.surfaceLow,
+    backgroundColor: C.secondaryTint,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.zonePlacardBord,
     borderRadius: R.lg,
     padding: S.md,
   },
   liste: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
     overflow: "hidden",
+    ...O.carte,
   },
+  puceZone: { width: 10, height: 10, borderRadius: R.full },
   ligne: {
     flexDirection: "row",
     alignItems: "center",
@@ -437,9 +443,7 @@ const st = StyleSheet.create({
   },
   pastilleNiveau: {
     paddingHorizontal: S.md,
-    paddingVertical: S.xs,
+    paddingVertical: 5,
     borderRadius: R.full,
-    borderWidth: 1,
-    borderColor: C.outlineVariant,
   },
 });

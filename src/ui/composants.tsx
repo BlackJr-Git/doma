@@ -13,7 +13,7 @@ import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
 import Restaurant01Icon from "@hugeicons/core-free-icons/Restaurant01Icon";
 import Settings02Icon from "@hugeicons/core-free-icons/Settings02Icon";
 
-import { C, F, R, S, T } from "./theme";
+import { C, F, O, R, S, T } from "./theme";
 
 export type Onglet = "accueil" | "stock" | "courses" | "repas" | "assistant";
 
@@ -215,9 +215,9 @@ export function NavBas({ onglet, onChange }: { onglet: Onglet; onChange: (o: Ong
 
 const st = StyleSheet.create({
   entete: {
-    backgroundColor: C.surface,
+    backgroundColor: C.surfaceLowest,
     borderBottomWidth: 1,
-    borderBottomColor: C.outlineVariant,
+    borderBottomColor: C.hairline,
     paddingHorizontal: S.page,
     paddingVertical: S.md,
     flexDirection: "row",
@@ -254,11 +254,7 @@ const st = StyleSheet.create({
     borderRadius: R.md,
     paddingHorizontal: S.md,
     paddingVertical: S.sm,
-    shadowColor: "#000",
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+    ...O.flottant,
   },
   boutonDeconnexion: {
     width: 32,
@@ -309,13 +305,14 @@ const st = StyleSheet.create({
   carte: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
-    borderColor: C.outlineVariant,
+    borderColor: C.hairline,
     borderRadius: R.lg,
+    ...O.carte,
   },
   nav: {
     backgroundColor: C.surfaceLowest,
     borderTopWidth: 1,
-    borderTopColor: C.outlineVariant,
+    borderTopColor: C.hairline,
     paddingHorizontal: S.sm,
     paddingVertical: S.sm,
     flexDirection: "row",
@@ -329,5 +326,5 @@ const st = StyleSheet.create({
     paddingVertical: S.xs,
     borderRadius: R.md,
   },
-  ongletActif: { backgroundColor: C.surfaceLow },
+  ongletActif: { backgroundColor: C.primaryTint },
 });
