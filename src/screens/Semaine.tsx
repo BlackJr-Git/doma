@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
+import Restaurant01Icon from "@hugeicons/core-free-icons/Restaurant01Icon";
 import { getDatabasePourFoyer } from "../db/client";
 import { dateSoirSchema, semaineDu, type Repas } from "../db/menus";
 import { jourLocal, type ReservationIngredient } from "../db/rules/reservations";
@@ -113,7 +114,7 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     {r.allocations.map((a) => { const l = stock.find((s) => s.id === a.lotId); return <Text key={a.lotId} style={T.labelMd}>{l?.zone ?? "Stock"} · {quantite(a.quantite, a.unite)}{l?.date_peremption_connue ? ` · date connue ${jourLocal(l.date_peremption_connue) ?? "à vérifier"}` : ""}</Text>; })}
   </View>;
   return <FormulaireDefilant key={selection ? `edition:${selection.date}` : `semaine:${semaine[0]}`} contentContainerStyle={st.page}>
-    <View style={[st.navigation, { alignItems: "center", justifyContent: "space-between" }]}><Text accessibilityRole="header" style={T.display}>Vos soirs</Text><Bouton texte="Mes recettes" secondaire onPress={() => router.navigate("/recettes")} /></View>
+    <View style={[st.navigation, { alignItems: "center", justifyContent: "space-between" }]}><Text accessibilityRole="header" style={T.display}>Vos soirs</Text><Bouton texte="Mes recettes" secondaire icone={Restaurant01Icon} onPress={() => router.navigate("/recettes")} /></View>
     <Text style={T.bodyVariant}>Trois ou quatre repas, sans tout remplir.</Text>
     <Text accessibilityRole="header" style={T.headline}>{new Date(`${semaine[0]}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} – {new Date(`${semaine[6]}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}</Text>
     <View style={st.navigation}>
