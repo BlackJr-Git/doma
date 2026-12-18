@@ -9,6 +9,7 @@ import {
 
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
 import AddToListIcon from "@hugeicons/core-free-icons/AddToListIcon";
+import ArrowRight02Icon from "@hugeicons/core-free-icons/ArrowRight02Icon";
 import ChevronRightIcon from "@hugeicons/core-free-icons/ChevronRightIcon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
@@ -21,7 +22,6 @@ import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import Wardrobe01Icon from "@hugeicons/core-free-icons/Wardrobe01Icon";
 
 import { rechercherProduits } from "../db/rules/recherche";
-import { Bouton } from "../ui/formulaires";
 import type { Produit, ListeCourse, StockActif, Zone } from "../db/types";
 import { C, F, O, R, S, T, ZONE_STYLE } from "../ui/theme";
 import { FormulaireDefilant } from "../ui/clavier";
@@ -128,7 +128,17 @@ export function AccueilScreen({
       </View>
 
       {recherche.trim() ? <View style={{ gap: S.sm }}><Text accessibilityLiveRegion="polite" style={T.labelLg}>{resultatsRecherche.length} produit(s) trouvé(s)</Text>{resultatsRecherche.map(({ produit, lots }) => <View key={produit.id} style={{ gap: S.xs, paddingVertical: S.sm }}><Text style={T.titleSm}>{produit.nom}</Text>{lots.length ? lots.map((lot) => <Pressable key={lot.id} accessibilityRole="button" onPress={() => onOuvrirLot(lot.id)} style={{ paddingVertical: 12 }}><Text style={[T.labelLg, { color: C.primary }]}>{libelleZone(lot.zone)}{lot.quantite != null ? ` · ${libelleQuantite(lot.quantite, lot.unite)}` : ""} · {lot.niveau === "bas" ? "Il en reste peu" : "Disponible"} · Voir le lot</Text></Pressable>) : <Text style={T.labelMd}>Au catalogue, mais aucun lot disponible.</Text>}</View>)}</View> : null}
-      <Bouton texte="Demander une action à Doma" secondaire onPress={() => onAssistant()} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Demander une action à Doma"
+        onPress={() => onAssistant()}
+        hitSlop={6}
+        style={({ pressed }) => [st.piluleDoma, pressed && { opacity: 0.75 }]}
+      >
+        <HugeiconsIcon icon={SparklesIcon} size={15} color={C.primary} strokeWidth={1.9} />
+        <Text style={st.piluleDomaTexte}>Demander une action à Doma</Text>
+        <HugeiconsIcon icon={ArrowRight02Icon} size={14} color={C.primary} strokeWidth={2} />
+      </Pressable>
 
       {/* Message d'accueil */}
       <View style={{ gap: S.xs }}>
@@ -328,6 +338,19 @@ const st = StyleSheet.create({
     ...O.carte,
   },
   champ: { flex: 1, fontFamily: F.regular, fontSize: 14, color: C.onSurface, padding: 0 },
+  piluleDoma: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: R.full,
+    backgroundColor: C.primaryTint,
+    borderWidth: 1,
+    borderColor: C.zoneFrigoBord,
+  },
+  piluleDomaTexte: { fontFamily: F.semibold, fontSize: 12.5, lineHeight: 17, color: C.primary },
   boutonRondClair: {
     width: 36,
     height: 36,
