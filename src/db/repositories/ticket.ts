@@ -47,7 +47,7 @@ export const validerTicket = commande(async (db: Db, foyerId: string, lignes: Li
         : [{ zone: l.zoneSuggeree, portions: total }];
       for (const part of repartition) await entrerLot(db, { foyerId, produitId, zone: part.zone, quantite: l.quantite == null ? null : l.quantite * part.portions / total, unite: l.unite ?? null, portions: l.portions ? part.portions : null, source: "ticket" });
     }
-    await marquerAcheteApresTicket(db, foyerId, produitId);
+    if (!l.fusion?.lotId) await marquerAcheteApresTicket(db, foyerId, produitId, new Date(), { quantite: l.quantite ?? null, unite: l.unite ?? null });
     await db.runAsync("INSERT INTO imports_ticket (foyer_id, ligne_id, date) VALUES (?, ?, ?)", [foyerId, l.id, new Date().toISOString()]);
     nombre++;
   }

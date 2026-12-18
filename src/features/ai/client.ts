@@ -10,6 +10,7 @@ import { reponseTicketSchema, reponseAssistantSchema, reponseDicteeSchema } from
 import { normaliserActions } from "../../../server/actions";
 import type { ActionIA } from "../../../server/schemas";
 import type { ZodType } from "zod";
+import { requeteRecetteSchema, reponseRecetteSchema } from "../../../server/recettes";
 
 function validerReponse<T>(schema: ZodType<T>, brut: unknown): T {
   const resultat = schema.safeParse(brut);
@@ -94,6 +95,8 @@ async function appelSupabase<T>(fonction: string, corps: unknown | undefined, ti
     });
     const data = (await reponse.json().catch(() => ({}))) as T & { error?: string };
     if (!reponse.ok) throw erreurHttp(reponse.status);
+    const { data: sessionActuelle } = await supabase.auth.getSession();
+    if (sessionActuelle.session?.user.id !== sessionData.session?.user.id) throw new Error("Le compte a changé pendant la demande. Votre saisie est conservée ; relancez l’analyse.");
     return data;
   } catch (e) {
     if (controleur.signal.aborted) throw new Error("Délai de réponse dépassé. Votre saisie est conservée ; réessayez.");
@@ -149,6 +152,12 @@ export async function santeIA(): Promise<{ ok: boolean; modele: string; cleConfi
   } finally {
     clearTimeout(minuteur);
   }
+}
+
+export async function analyserRecette(texte: string) {
+  const requete = requeteRecetteSchema.parse({ texte });
+  const reponse = validerReponse(reponseRecetteSchema, await postIA<unknown>("analyser-recette", "/api/analyser-recette", requete));
+  return { ...reponse, recette: { ...reponse.recette, ingredients: reponse.recette.ingredients.map((i) => ({ ...i, produitId: null })) } };
 }
 
 export async function analyserTicket(texte: string, produitsConnus: string[], parametres?: { localisation: string; devise: string; magasin?: "supermarche" | "marche" }): Promise<ReponseTicketIA> {

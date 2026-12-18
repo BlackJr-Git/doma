@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { router } from "expo-router";
+import type { Planning } from "../db/repositories/menus";
+import { ReservationsLot, indexerReservationsParLot } from "./ReservationsLot";
 import { FormulaireDefilant } from "../ui/clavier";
 import {
   Pressable,
@@ -25,6 +27,7 @@ import { C, F, R, S, T } from "../ui/theme";
 import { echeanceConsommation, joursAvant, libelleQuantite, libelleZone } from "../ui/format";
 
 interface Props {
+  planning: Planning;
   stock: StockActif[];
   premiereAction?: string;
   vue: VueStock;
@@ -47,7 +50,8 @@ const NIVEAUX: Record<Niveau, { label: string; couleur: string; fond: string }> 
   epuise: { label: "Plus rien", couleur: C.onSurfaceVariant, fond: C.surfaceContainer },
 };
 
-export function StockScreen({ premiereAction, stock, vue, onVueChange, onCycler, onPhotoTicket, onAjouter, onDicter }: Props) {
+export function StockScreen({ planning, premiereAction, stock, vue, onVueChange, onCycler, onPhotoTicket, onAjouter, onDicter }: Props) {
+  const reserves = useMemo(() => indexerReservationsParLot(planning), [planning]);
   const soumissionRef = useRef(false);
   const { zone, recherche, filtre } = vue;
   const setZone = (zone: Zone) => onVueChange({ ...vue, zone });
@@ -292,6 +296,7 @@ export function StockScreen({ premiereAction, stock, vue, onVueChange, onCycler,
                   <Pressable accessibilityRole="button" accessibilityLabel={`Détails de ${item.nom}`} onPress={() => router.push({ pathname: "/produit", params: { id: item.id } })} style={{ flex: 1, gap: S.xs, paddingVertical: 8 }}>
                     <Text style={T.titleSm}>{item.nom}</Text>
                     <SousTitreStock item={item} />
+                    <ReservationsLot lotId={item.id} planning={planning} liens={reserves.get(item.id) ?? []} />
                   </Pressable>
                   <Pressable
                     onPress={() => onCycler(item)}

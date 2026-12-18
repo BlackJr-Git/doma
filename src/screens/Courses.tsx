@@ -1,4 +1,8 @@
 import { useRef, useState } from "react";
+import { router } from "expo-router";
+import type { OrigineCourses } from "../db/repositories/originesCourses";
+import { OriginesCourses } from "./OriginesCourses";
+import { quantiteMenu } from "./ImpactCoursesMenus";
 import { FormulaireDefilant } from "../ui/clavier";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -16,6 +20,7 @@ type Filtre = "supermarche" | "marche" | "fond";
 type Magasin = "supermarche" | "marche";
 
 interface Props {
+  origines: Record<string, OrigineCourses[]>;
   liste: ListeCourse[];
   coches: ListeCourse[];
   fond: ListerListeFond[];
@@ -36,7 +41,7 @@ const DECLENCHEURS: { cle: "bas" | "epuise"; label: string }[] = [
 ];
 
 export function CoursesScreen({
-  onModifier, onModifierFond,
+  onModifier, onModifierFond, origines,
   liste,
   coches,
   fond,
@@ -108,6 +113,7 @@ export function CoursesScreen({
         </Text>
       </View>
 
+      {!auMagasin ? <Bouton texte="Préparer les courses avec mes menus" secondaire onPress={() => router.push("/courses-menus")} /> : null}
       <MessageErreur texte={erreur} />
       <Bouton texte={auMagasin ? "Quitter le mode magasin" : "Passer en mode magasin"} secondaire onPress={() => { setAuMagasin(!auMagasin); if (filtre === "fond") setFiltre("supermarche"); }} />
       {/* Filtres par magasin */}
@@ -162,6 +168,7 @@ export function CoursesScreen({
           ) : null}
 
           <Panier
+            origines={origines}
             auMagasin={auMagasin}
             occupes={occupes}
             onModifier={onModifier}
@@ -193,6 +200,7 @@ export function CoursesScreen({
                         Coché à {item.date_coche ? heureCourte(new Date(item.date_coche)) : "—"}
                         {item.ajoute_au_stock ? " · rangé dans le stock" : " · pas de produit associé"}
                       </Text>
+                      {!auMagasin ? <OriginesCourses sources={origines[item.id] ?? []} quantite={item.quantite} unite={item.unite} achat /> : null}
                     </View>
                     <Pressable
                       disabled={occupes.includes(item.id)}
@@ -223,7 +231,7 @@ export function CoursesScreen({
 }
 
 function Panier({
-  auMagasin, occupes, onModifier,
+  auMagasin, occupes, onModifier, origines,
   items,
   onToucher,
   zoneAChoisir,
@@ -231,6 +239,7 @@ function Panier({
   libelleVide,
 }: {
   items: ListeCourse[];
+  origines: Record<string, OrigineCourses[]>;
   auMagasin: boolean;
   occupes: string[];
   onModifier: (id: string, valeurs: EditionCourses) => Promise<void>;
@@ -282,11 +291,12 @@ function Panier({
                     <View style={{ flex: 1, gap: S.xs }}>
                       <Text style={T.titleSm}>
                         {item.libelle}
-                        {item.quantite && item.quantite > 1 ? ` (x${item.quantite})` : ""}
+                        {item.quantite !== null ? ` · ${quantiteMenu(item.quantite, item.unite)}` : ""}
                       </Text>
                       <Text style={T.labelMd}>{sousTitreArticle(item)}</Text>
                     </View>
                   </Pressable>
+                  {!auMagasin ? <OriginesCourses sources={origines[item.id] ?? []} quantite={item.quantite} unite={item.unite} /> : null}
                   <EditionQuantite quantite={item.quantite} unite={item.unite} magasin={item.magasin ?? "supermarche"} onSauver={(v) => onModifier(item.id, v)} />
                   {zoneAChoisir === item.id ? (
                     <View style={st.choixZone}>

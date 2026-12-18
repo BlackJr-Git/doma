@@ -5,6 +5,8 @@ import { newId } from "../../lib/uuid";
 import { iso } from "../rules/peremption";
 import { normaliserNom, upsertProduit } from "./produits";
 import { entrerLot, getStockItem } from "./stock";
+import { assurerOrigineCourses, initialiserOriginesCourses } from "./originesCourses";
+import { convertirQuantite } from "../rules/unites";
 
 export interface ArticleInput {
   foyerId: string;
@@ -61,13 +63,46 @@ async function marquerAcheteApresTicketInterne(
   foyerId: string,
   produitId: string,
   maintenant: Date = new Date(),
+  achat?: { quantite: number | null; unite: string | null },
 ): Promise<void> {
   const maintenantIso = iso(maintenant);
-  await db.runAsync(
-    `UPDATE liste_courses SET coche = 1, date_coche = ?, ajoute_au_stock = 1, updated_at = ?
-     WHERE foyer_id = ? AND produit_id = ? AND coche = 0 AND deleted_at IS NULL`,
-    [maintenantIso, maintenantIso, foyerId, produitId],
-  );
+  if (!achat) {
+    await db.runAsync("UPDATE liste_courses SET coche = 1, date_coche = ?, ajoute_au_stock = 1, updated_at = ? WHERE foyer_id = ? AND produit_id = ? AND coche = 0 AND deleted_at IS NULL", [maintenantIso, maintenantIso, foyerId, produitId]);
+    return;
+  }
+  await initialiserOriginesCourses(db, foyerId);
+  const lignes = await db.getAllAsync<ListeCourse>("SELECT * FROM liste_courses WHERE foyer_id = ? AND produit_id = ? AND coche = 0 AND deleted_at IS NULL ORDER BY created_at, id", [foyerId, produitId]);
+  let reste = achat.quantite;
+  for (const l of lignes) {
+    if (reste === 0) break;
+    const compatible = convertirQuantite(1, achat.unite, l.unite) !== null;
+    const disponible = reste === null ? null : convertirQuantite(reste, achat.unite, l.unite);
+    if (l.quantite === null && (compatible || l.unite === null)) {
+      await db.runAsync("UPDATE liste_courses SET coche = 1, date_coche = ?, ajoute_au_stock = 1, updated_at = ? WHERE id = ? AND foyer_id = ?", [maintenantIso, maintenantIso, l.id, foyerId]); reste = 0; continue;
+    }
+    if (disponible === null || disponible <= 0 || l.quantite === null) continue;
+    const couvert = disponible + Math.max(disponible, l.quantite) * Number.EPSILON * 16 >= l.quantite;
+    const utilise = couvert ? l.quantite : disponible;
+    if (couvert) await db.runAsync("UPDATE liste_courses SET coche = 1, date_coche = ?, ajoute_au_stock = 1, updated_at = ? WHERE id = ? AND foyer_id = ?", [maintenantIso, maintenantIso, l.id, foyerId]);
+    else {
+      const origines = await db.getAllAsync<{ id: string; origine: string; quantite: number | null; unite: string | null; prioritaire: number }>("SELECT * FROM contributions_courses WHERE liste_course_id = ? AND foyer_id = ?", [l.id, foyerId]);
+      const force = origines.some((c) => c.prioritaire === 1);
+      let menus = 0; let calculable = true;
+      for (const c of origines.filter((c) => c.origine === "menu")) { const q = c.quantite === null ? null : convertirQuantite(c.quantite, c.unite, l.unite); if (q === null) { calculable = false; break; } menus += q; }
+      if (!force && (!calculable || origines.some((c) => c.origine !== "menu" && (c.quantite === null || convertirQuantite(c.quantite, c.unite, l.unite) === null)))) continue;
+      const quantiteRestante = l.quantite - utilise;
+      for (const c of origines.filter((c) => c.origine !== "menu")) {
+        const ancienne = c.quantite === null ? null : convertirQuantite(c.quantite, c.unite, l.unite);
+        const nouvelle = force && c.prioritaire ? quantiteRestante : ancienne === null ? null : Math.max(0, ancienne - Math.max(0, utilise - menus));
+        if (nouvelle === 0) await db.runAsync("DELETE FROM contributions_courses WHERE id = ? AND foyer_id = ?", [c.id, foyerId]);
+        else if (nouvelle !== null) await db.runAsync("UPDATE contributions_courses SET quantite = ? WHERE id = ? AND foyer_id = ?", [convertirQuantite(nouvelle, l.unite, c.unite), c.id, foyerId]);
+      }
+      await db.runAsync("UPDATE liste_courses SET quantite = ?, updated_at = ? WHERE id = ? AND foyer_id = ?", [quantiteRestante, maintenantIso, l.id, foyerId]);
+    }
+    const absorbe = convertirQuantite(utilise, l.unite, achat.unite)!;
+    const difference = reste! - absorbe;
+    reste = difference <= Math.max(reste!, absorbe) * Number.EPSILON * 16 ? 0 : difference;
+  }
 }
 
 export const ajouterArticle = commande(ajouterArticleInterne);
@@ -78,15 +113,17 @@ async function ajouterArticleInterne(db: Db, input: ArticleInput): Promise<strin
     const connu = await db.getFirstAsync<{ id: string }>("SELECT id FROM produits WHERE foyer_id = ? AND nom_normalise = ? AND deleted_at IS NULL", [input.foyerId, normaliserNom(nom)]);
     if (connu) input = { ...input, produitId: connu.id };
   }
+  if (input.produitId && !await db.getFirstAsync("SELECT id FROM produits WHERE id = ? AND foyer_id = ? AND deleted_at IS NULL", [input.produitId, input.foyerId])) throw new Error("Produit introuvable dans ce foyer.");
+  const avecOrigine = async (id: string) => { await assurerOrigineCourses(db, input.foyerId, id, input.raison ?? "manuel", { quantite: input.quantite ?? null, unite: input.unite ?? null }); return id; };
   const ouvertes = await listerListeOuverte(db, input.foyerId);
   const doublon = ouvertes.find((l) => (input.produitId && l.produit_id === input.produitId) || (nom && normaliserNom(l.libelle) === normaliserNom(nom)));
-  if (doublon) return doublon.id;
+  if (doublon) return avecOrigine(doublon.id);
   if (input.produitId) {
     const deja = await db.getFirstAsync<{ id: string }>(
       "SELECT id FROM liste_courses WHERE foyer_id = ? AND produit_id = ? AND coche = 0 AND deleted_at IS NULL",
       [input.foyerId, input.produitId],
     );
-    if (deja) return deja.id;
+    if (deja) return avecOrigine(deja.id);
   }
 
   const id = newId();
@@ -104,7 +141,7 @@ async function ajouterArticleInterne(db: Db, input: ArticleInput): Promise<strin
       input.raison ?? "manuel",
     ],
   );
-  return id;
+  return avecOrigine(id);
 }
 
 /** Durées de vie par défaut quand un article libre coché crée son produit. */
@@ -322,6 +359,7 @@ export const modifierArticleCourses = commande(async (db: Db, foyerId: string, i
   verifierEdition(v);
   const r = await db.runAsync("UPDATE liste_courses SET quantite = ?, unite = ?, magasin = ?, updated_at = ? WHERE id = ? AND foyer_id = ? AND coche = 0 AND deleted_at IS NULL", [v.quantite, v.unite?.trim() || null, v.magasin, iso(new Date()), id, foyerId]);
   if (!r.changes) throw new Error("Cet article n’est plus ouvert. Actualisez la liste.");
+  await assurerOrigineCourses(db, foyerId, id, "manuel", { quantite: v.quantite, unite: v.unite?.trim() || null, prioritaire: true });
 });
 export const modifierHabitudes = commande(async (db: Db, foyerId: string, id: string, v: EditionCourses) => {
   verifierEdition(v);
@@ -347,7 +385,7 @@ async function autoCompleterListeInterne(db: Db, foyerId: string): Promise<strin
       "SELECT id FROM liste_courses WHERE foyer_id = ? AND produit_id = ? AND coche = 0 AND deleted_at IS NULL",
       [foyerId, f.produit_id],
     );
-    if (dejaDansListe) continue;
+    if (dejaDansListe) { await assurerOrigineCourses(db, foyerId, dejaDansListe.id, f.declencheur === "epuise" ? "epuise" : "fond", { quantite: f.quantite_habituelle, unite: f.unite }); continue; }
 
     const id = await ajouterArticle(db, {
       foyerId,

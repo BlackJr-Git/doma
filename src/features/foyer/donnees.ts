@@ -7,9 +7,11 @@ import { listerBientotPerimes, listerGaspillage, listerStockActif, type Jete } f
 import { lirePreferences, listerRayons, preferencesDefaut, type Rayon } from "../../db/repositories/parametres";
 import { lireDemarrage, demarrageSchema } from "../../db/repositories/demarrage";
 import { lireExceptions, type ExceptionRappel } from "../../db/repositories/rappels";
+import { lireOriginesCourses, type OrigineCourses } from "../../db/repositories/originesCourses";
+import { chargerPlanning, type Planning } from "../../db/repositories/menus";
 import type { ListeCourse, Produit, StockActif } from "../../db/types";
 
-const vide = { demarrage: demarrageSchema.parse({ termine: true }), exceptions: [] as ExceptionRappel[], foyerId: "", stock: [] as StockActif[], bientot: [] as StockActif[], liste: [] as ListeCourse[], coches: [] as ListeCourse[], fond: [] as ListerListeFond[], catalogue: [] as Produit[], gaspillage: [] as Jete[], preferences: preferencesDefaut, rayons: [] as Rayon[] };
+const vide = { originesCourses: {} as Record<string, OrigineCourses[]>, menus: { repas: [], reservations: [], fenetreCourses: null } as Planning, demarrage: demarrageSchema.parse({ termine: true }), exceptions: [] as ExceptionRappel[], foyerId: "", stock: [] as StockActif[], bientot: [] as StockActif[], liste: [] as ListeCourse[], coches: [] as ListeCourse[], fond: [] as ListerListeFond[], catalogue: [] as Produit[], gaspillage: [] as Jete[], preferences: preferencesDefaut, rayons: [] as Rayon[] };
 export function useDonneesFoyer() {
   const [donnees, setDonnees] = useState(vide);
   const [chargement, setChargement] = useState(true);
@@ -19,11 +21,12 @@ export function useDonneesFoyer() {
     const generation = generationFoyer;
     const resultat = await atomique(db, async (tx) => {
       await autoCompleterListe(tx, foyerId);
-      const [stock, bientot, liste, coches, fond, catalogue, pertes, preferences, rayons, exceptions, demarrage] = await Promise.all([
+      const menus = await chargerPlanning(tx, foyerId);
+      const [stock, bientot, liste, coches, fond, catalogue, pertes, preferences, rayons, exceptions, demarrage, originesCourses] = await Promise.all([
         listerStockActif(tx, foyerId), listerBientotPerimes(tx, foyerId), listerListeOuverte(tx, foyerId), listerCochesRecents(tx, foyerId),
-        listerListeFond(tx, foyerId), listProduits(tx, foyerId), listerGaspillage(tx, foyerId), lirePreferences(tx, foyerId), listerRayons(tx, foyerId), lireExceptions(tx, foyerId), lireDemarrage(tx, foyerId),
+        listerListeFond(tx, foyerId), listProduits(tx, foyerId), listerGaspillage(tx, foyerId), lirePreferences(tx, foyerId), listerRayons(tx, foyerId), lireExceptions(tx, foyerId), lireDemarrage(tx, foyerId), lireOriginesCourses(tx, foyerId),
       ]);
-      return { demarrage, exceptions, foyerId, stock, bientot, liste, coches, fond, catalogue, gaspillage: pertes, preferences, rayons };
+      return { originesCourses, menus, demarrage, exceptions, foyerId, stock, bientot, liste, coches, fond, catalogue, gaspillage: pertes, preferences, rayons };
     });
     if (generation === generationFoyer) setDonnees(resultat);
   }, []);

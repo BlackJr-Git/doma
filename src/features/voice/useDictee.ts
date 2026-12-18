@@ -156,6 +156,7 @@ export function useDictee(langue = "fr-FR"): DicteeVocale {
   }, []);
 
   const definirTexte = useCallback((valeur: string) => {
+    texteRef.current = valeur;
     setTexte(valeur);
     avantEcoute.current = valeur;
   }, []);

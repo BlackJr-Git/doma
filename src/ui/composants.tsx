@@ -10,10 +10,11 @@ import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
 import Home01Icon from "@hugeicons/core-free-icons/Home01Icon";
 import LogOutIcon from "@hugeicons/core-free-icons/LogOutIcon";
 import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
+import Restaurant01Icon from "@hugeicons/core-free-icons/Restaurant01Icon";
 
 import { C, F, R, S, T } from "./theme";
 
-export type Onglet = "accueil" | "stock" | "courses" | "assistant";
+export type Onglet = "accueil" | "stock" | "courses" | "menus" | "assistant";
 
 /** En-tête des écrans racine : marque Doma + pastille de statut (+ déconnexion). */
 export function Entete({ statut, onDeconnexion }: { statut: string; onDeconnexion?: () => void }) {
@@ -156,6 +157,7 @@ const ONGLETS: { cle: Onglet; label: string; icone: IconSvgElement }[] = [
   { cle: "accueil", label: "Accueil", icone: Home01Icon },
   { cle: "stock", label: "Stock", icone: FridgeIcon },
   { cle: "courses", label: "Courses", icone: ShoppingCart01Icon },
+  { cle: "menus", label: "Menus", icone: Restaurant01Icon },
   { cle: "assistant", label: "Assistant", icone: BubbleChatIcon },
 ];
 

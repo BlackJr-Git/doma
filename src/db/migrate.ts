@@ -5,6 +5,8 @@ import { migration003 } from "./migrations/003_reset";
 import { migration004 } from "./migrations/004_fiabilite";
 import { migration005 } from "./migrations/005_dates_connues";
 import { migration006 } from "./migrations/006_quotidien";
+import { migration007 } from "./migrations/007_recettes";
+import { migration008 } from "./migrations/008_menus";
 
 export interface Migration {
   version: number;
@@ -19,17 +21,19 @@ export const MIGRATIONS: Migration[] = [
   { version: 4, sql: migration004 },
   { version: 5, sql: migration005 },
   { version: 6, sql: migration006 },
+  { version: 7, sql: migration007 },
+  { version: 8, sql: migration008 },
 ];
 
 /**
  * Applique les migrations manquantes, en transaction, en s'appuyant sur
  * PRAGMA user_version (cf. brief, section 13).
  */
-export async function runMigrations(db: Db): Promise<number> {
+export async function runMigrations(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<number> {
   await db.execAsync("PRAGMA foreign_keys = ON");
   const row = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version");
   let current = row?.user_version ?? 0;
-  if (current > Math.max(...MIGRATIONS.map((m) => m.version))) throw new Error("Cette base a été créée par une version plus récente de Doma. Mettez l’application à jour sans supprimer vos données.");
+  if (current > Math.max(0, ...migrations.map((m) => m.version))) throw new Error("Cette base a été créée par une version plus récente de Doma. Mettez l’application à jour sans supprimer vos données.");
   if (current === 1 || current === 2) {
     const contenu = await db.getFirstAsync<{ n: number }>(
       "SELECT (SELECT COUNT(*) FROM produits) + (SELECT COUNT(*) FROM stock_items) + (SELECT COUNT(*) FROM liste_courses) + (SELECT COUNT(*) FROM journal_ia) + (SELECT COUNT(*) FROM parametres) + (SELECT COUNT(*) FROM liste_fond) + (SELECT COUNT(*) FROM mouvements_stock) AS n",
@@ -39,7 +43,7 @@ export async function runMigrations(db: Db): Promise<number> {
     }
   }
 
-  for (const migration of [...MIGRATIONS].sort((a, b) => a.version - b.version)) {
+  for (const migration of [...migrations].sort((a, b) => a.version - b.version)) {
     if (migration.version <= current) continue;
     await db.withTransactionAsync(async () => {
       await db.execAsync(migration.sql);

@@ -11,7 +11,7 @@
       "bundleIdentifier": "com.blackjrgit.doma",
       "infoPlist": {
         "NSSpeechRecognitionUsageDescription": "Doma utilise la reconnaissance vocale pour transcrire vos actions.",
-        "NSMicrophoneUsageDescription": "Doma utilise le microphone pour dicter vos actions et vos courses.",
+        "NSMicrophoneUsageDescription": "Doma utilise le microphone pour dicter vos actions, vos courses et vos recettes.",
         "NSPhotoLibraryUsageDescription": "Doma accède à vos photos uniquement pour joindre une image à un produit ou à un ticket de courses.",
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -39,7 +39,7 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Doma utilise le microphone pour dicter vos actions et vos courses.",
+          "microphonePermission": "Doma utilise le microphone pour dicter vos actions, vos courses et vos recettes.",
           "speechRecognizerPermission": "Doma utilise la reconnaissance vocale pour comprendre ce que vous dictez.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox",
@@ -60,8 +60,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Doma utilise la caméra pour lire vos tickets sur cet appareil.",
-          "photosPermission": "Doma lit uniquement les photos de ticket que vous choisissez."
+          "cameraPermission": "Doma utilise la caméra pour lire vos tickets et vos recettes sur cet appareil.",
+          "photosPermission": "Doma lit uniquement les photos de tickets ou de recettes que vous choisissez."
         }
       ],
       "expo-notifications",

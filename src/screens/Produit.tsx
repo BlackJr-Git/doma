@@ -7,13 +7,15 @@ import type { Rayon } from "../db/repositories/parametres";
 import { Chip, EnteteRetour } from "../ui/composants";
 import { FormulaireDefilant } from "../ui/clavier";
 import { C, T } from "../ui/theme";
+import type { Planning } from "../db/repositories/menus";
+import { ReservationsLot } from "./ReservationsLot";
 
 interface Props {
-  lot: StockActif; produit: Produit; rayons: Rayon[];
+  lot: StockActif; produit: Produit; rayons: Rayon[]; planning: Planning;
   onSauver: (p: ProduitInput, valeurs: { quantite: number | null; unite: string | null; peremption: string | null }) => Promise<void>;
   onAction: (action: "ouvert" | "consomme" | "jete" | Zone) => Promise<void>;
 }
-export function ProduitScreen({ lot, produit, rayons, onSauver, onAction }: Props) {
+export function ProduitScreen({ lot, produit, rayons, planning, onSauver, onAction }: Props) {
   const [nom, setNom] = useState(produit.nom);
   const [quantite, setQuantite] = useState(lot.quantite == null ? "" : String(lot.quantite));
   const [unite, setUnite] = useState(lot.unite ?? "");
@@ -47,6 +49,7 @@ export function ProduitScreen({ lot, produit, rayons, onSauver, onAction }: Prop
   const champ = (label: string, valeur: string, changer: (v: string) => void, numerique = false) => <View style={{ gap: 6 }}><Text style={T.labelLg}>{label}</Text><TextInput accessibilityLabel={label} value={valeur} onChangeText={changer} keyboardType={numerique ? "decimal-pad" : "default"} style={{ fontSize: 16, color: C.onSurface, padding: 12, borderWidth: 1, borderColor: C.outline, borderRadius: 10 }} /></View>;
   return <View style={{ flex: 1 }}><EnteteRetour titre={produit.nom} onRetour={() => router.navigate("/stock")} />
     <FormulaireDefilant contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 80 }}>
+      <ReservationsLot lotId={lot.id} planning={planning} detail />
       <Text style={T.bodyVariant}>{lot.date_peremption_connue ? `Date relevée sur l’emballage : ${new Date(lot.date_peremption_connue).toLocaleDateString("fr-FR")}.` : lot.date_peremption_estimee ? `Péremption estimée : ${new Date(lot.date_peremption_estimee).toLocaleDateString("fr-FR")}, à vérifier sur l’emballage.` : "Durée de conservation inconnue. Vérifiez l’emballage."} Une estimation n’est pas une garantie sanitaire.</Text>
       {lot.date_congelation ? <Text style={T.labelLg}>Congelé le {new Date(lot.date_congelation).toLocaleDateString("fr-FR")}</Text> : null}
       {!lot.date_ouverture ? bouton("Je viens de l’ouvrir", () => void executer(() => onAction("ouvert"), true)) : <Text style={T.labelMd}>Ouvert le {new Date(lot.date_ouverture).toLocaleDateString("fr-FR")}</Text>}

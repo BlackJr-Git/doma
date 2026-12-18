@@ -8,6 +8,7 @@ import { demanderJson, modeleCourant, type ChatMessage } from "./deepseek";
 import { ASSISTANT_SYSTEM, DICTEE_SYSTEM, TICKET_SYSTEM } from "./prompts";
 import { normaliserActions } from "./actions";
 import { reponseAssistantSchema, reponseDicteeSchema, reponseTicketSchema } from "./schemas";
+import { RECETTE_SYSTEM, requeteRecetteSchema, reponseRecetteSchema } from "./recettes";
 
 // Charge server/.env (chemin relatif à ce fichier, quel que soit le cwd).
 try {
@@ -79,6 +80,13 @@ const serveur = createServer(async (req, res) => {
   try {
     if (req.method === "GET" && url.pathname === "/api/sante") {
       json(res, 200, { ok: true, modele: modeleCourant(), cleConfiguree: Boolean(process.env.DEEPSEEK_API_KEY) });
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/analyser-recette") {
+      const body = requeteRecetteSchema.parse(await lireCorps(req));
+      const reponse = await demanderJson(reponseRecetteSchema, [{ role: "system", content: RECETTE_SYSTEM }, { role: "user", content: JSON.stringify(body) }]);
+      json(res, 200, reponse);
       return;
     }
 

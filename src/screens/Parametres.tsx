@@ -48,6 +48,7 @@ export function ParametresScreen({ rappels, preferences, rayons, connecte, onSau
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><Text style={[T.bodyVariant, { flex: 1 }]}>Activer les notifications locales</Text><Switch accessibilityLabel="Notifications locales" disabled={Platform.OS === "web"} value={valeurs.notifications} onValueChange={(v) => setValeurs((p) => ({ ...p, notifications: v }))} /></View>
       <Pressable onPress={() => void Linking.openSettings().catch(() => setErreur("Ouvrez les réglages de votre appareil."))}><Text style={[T.labelLg, { color: C.primary }]}>Réglages des autorisations</Text></Pressable>
       {rappels}
+      <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/preferences-cuisine", params: { retour: "parametres" } })} style={{ padding: 12 }}><Text style={[T.labelLg, { color: C.primary }]}>Préférences cuisine : allergies, équipement et portions</Text></Pressable>
       <Text style={T.headline}>Localisation</Text>{champ("localisation", "Pays ou ville")}{champ("devise", "Devise (ex. CDF)")}
       <Text style={T.headline}>Ordre des rayons</Text>
       {ordre.map((rayon, i) => <View key={rayon.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

@@ -50,7 +50,7 @@ async function compterContenu(db: NodeDb): Promise<Record<string, number>> {
 }
 
 describe("migrations Doma", () => {
-  it("crée le schéma local complet et passe user_version à 6", async () => {
+  it("crée le schéma local complet et passe user_version à 8", async () => {
     const db = createNodeDb();
     await runMigrations(db);
 
@@ -58,8 +58,11 @@ describe("migrations Doma", () => {
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
     );
     expect(tables.map((t) => t.name)).toEqual([
+      "allocations_repas",
       "annulations",
+      "brouillons_recette",
       "brouillons_ticket",
+      "contributions_courses",
       "etat_app",
       "foyers",
       "imports_ticket",
@@ -70,6 +73,11 @@ describe("migrations Doma", () => {
       "parametres",
       "produits",
       "rayons",
+      "recette_etapes",
+      "recette_ingredients",
+      "recettes",
+      "repas_planifies",
+      "reservations_repas",
       "stock_items",
     ]);
 
@@ -79,7 +87,7 @@ describe("migrations Doma", () => {
     expect(views.map((v) => v.name)).toEqual(["v_bientot_perimes", "v_liste_triee", "v_stock_actif"]);
 
     const version = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version");
-    expect(version?.user_version).toBe(6);
+    expect(version?.user_version).toBe(8);
   });
 
   it("refuse d’écrire dans une base créée par une version future", async () => {
@@ -101,7 +109,7 @@ describe("migrations Doma", () => {
     await runMigrations(db);
     await runMigrations(db);
     const version = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version");
-    expect(version?.user_version).toBe(6);
+    expect(version?.user_version).toBe(8);
   });
 
   it("impose l'unicité du nom normalisé par foyer", async () => {

@@ -74,9 +74,10 @@ import { ValidationTicketScreen } from "./src/screens/ValidationTicket";
 import { Banniere, Entete, NavBas, type Onglet } from "./src/ui/composants";
 import { C, F, T } from "./src/ui/theme";
 import { heureCourte } from "./src/ui/format";
+import { MenusScreen } from "./src/screens/Menus";
 
 type Route =
-  | { nom: "accueil" | "stock" | "courses" | "assistant"; zone?: Zone }
+  | { nom: "accueil" | "stock" | "courses" | "menus" | "assistant"; zone?: Zone }
   | { nom: "ticket"; etape: "saisie" | "validation" }
   | { nom: "gaspillage" };
 
@@ -84,7 +85,7 @@ type Route =
 function useDomaState() {
   const conversation = useConversation();
   const { setEnAttente, setMessages, setSaisie, compteRef } = conversation;
-  const { demarrage, exceptions, foyerId: foyerCourant, preferences, rayons, stock, bientot, liste, coches, fond, catalogue, gaspillage, nomsProduits, chargement, erreur, rafraichir } = useDonneesFoyer();
+  const { originesCourses, menus, demarrage, exceptions, foyerId: foyerCourant, preferences, rayons, stock, bientot, liste, coches, fond, catalogue, gaspillage, nomsProduits, chargement, erreur, rafraichir } = useDonneesFoyer();
   const [policesPretes, erreurPolice] = useFonts({
     Newsreader_600SemiBold,
     DMSans_400Regular,
@@ -100,6 +101,7 @@ function useDomaState() {
   const route: Route = chemin === "/ticket" ? { nom: "ticket", etape: "saisie" }
     : chemin === "/validation" ? { nom: "ticket", etape: "validation" }
     : chemin === "/gaspillage" ? { nom: "gaspillage" }
+    : ["/menus", "/courses-menus", "/recettes", "/recette", "/edition-recette", "/preferences-cuisine"].includes(chemin) ? { nom: "menus" }
     : { nom: chemin === "/stock" ? "stock" : chemin === "/courses" ? "courses" : chemin === "/assistant" ? "assistant" : "accueil", zone: params.zone };
   const setRoute = useCallback((cible: Route) => {
     if (cible.nom === "stock" && cible.zone) setVueStock((vue) => ({ ...vue, zone: cible.zone! }));
@@ -352,7 +354,7 @@ function useDomaState() {
     catch { await changerFoyer(foyerCourant); await rafraichir(); throw new Error("La copie est conservée, mais son ouverture a échoué. Le foyer précédent a été réactivé."); }
     router.replace("/");
   };
-  return { demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, annulation, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant };
+  return { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, annulation, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant };
 }
 
 const DomaContext = createContext<ReturnType<typeof useDomaState> | null>(null);
@@ -387,7 +389,7 @@ function AnnulationCourante() {
 
 export function DomaPage() {
   const conversation = useConversation();
-  const { demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant } = useDoma();
+  const { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant } = useDoma();
   const clavierVisible = useClavierVisible();
   const chemin = usePathname();
   const { id: lotId, action: premiereAction } = useLocalSearchParams<{ id?: string; action?: string }>();
@@ -451,7 +453,7 @@ export function DomaPage() {
     const lot = stock.find((s) => s.id === lotId);
     const produit = catalogue.find((p) => p.id === lot?.produit_id);
     if (!lot || !produit) return <SafeAreaView style={st.ecran}><Text style={T.bodyVariant}>Ce lot n’est plus disponible.</Text><Pressable onPress={() => router.navigate("/stock")}><Text style={T.labelLg}>Revenir au stock</Text></Pressable></SafeAreaView>;
-    return <SafeAreaView style={st.ecran}><ProduitScreen key={lot.id} lot={lot} produit={produit} rayons={rayons} onSauver={async (p: ProduitInput, valeurs) => {
+    return <SafeAreaView style={st.ecran}><ProduitScreen key={lot.id} planning={menus} lot={lot} produit={produit} rayons={rayons} onSauver={async (p: ProduitInput, valeurs) => {
       const { db, foyerId } = await getDatabasePourFoyer(foyerCourant);
       await atomique(db, async (tx) => { await modifierProduit(tx, foyerId, produit.id, p); await modifierLot(tx, lot.id, valeurs); });
       await rafraichir();
@@ -534,6 +536,7 @@ export function DomaPage() {
 
             {route.nom === "stock" && (
               <StockScreen
+                planning={menus}
                 key={route.zone ?? "stock"}
                 stock={stock}
                 premiereAction={premiereAction}
@@ -548,6 +551,7 @@ export function DomaPage() {
 
             {route.nom === "courses" && (
               <CoursesScreen
+          origines={originesCourses}
                 liste={liste}
                 coches={coches}
                 fond={fond}
@@ -562,6 +566,8 @@ export function DomaPage() {
                 onBasculerDeclencheur={securiser(basculerFond)}
               />
             )}
+
+            {route.nom === "menus" && <MenusScreen key={foyerCourant} planning={menus} stock={stock} foyerId={foyerCourant} catalogue={catalogue} iaDisponible={!supabaseConfigure || Boolean(session)} signaler={setMessage} onChangement={rafraichir} />}
 
             {route.nom === "assistant" && (
               <AssistantScreen
