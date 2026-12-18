@@ -42,6 +42,7 @@ npx supabase functions deploy sante analyser-ticket interpreter-dictee assistant
 npx supabase secrets set --env-file server/.env --project-ref tvpjnxkyhkulcdvbkulp
 ```
 
+- Navigation : 5 onglets (Accueil, Stock, Courses, Repas, Assistant) ; l’onglet **Repas** regroupe Semaine (menus), Plats (recettes, idées IA) et Ménage derrière le sélecteur du haut.
 - `analyser-ticket`, `interpreter-dictee`, `assistant`, `sante` : JWT obligatoire (passerelle Supabase), code partagé dans `supabase/functions/_shared/` (prompts, schémas zod, client DeepSeek, règle de confirmation).
 - Quota par utilisateur et par jour : table `ia_quotas` + fonction SQL `consommer_quota` (défaut 40 appels/jour, réponse 429 au-delà ; réglable via le secret `IA_QUOTA_JOUR`).
 - Auth : e-mail + mot de passe ; confirmation d'e-mail désactivée sur le projet pour l'instant (`mailer_autoconfirm = true`).

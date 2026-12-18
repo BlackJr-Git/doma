@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import BubbleChatIcon from "@hugeicons/core-free-icons/BubbleChatIcon";
-import CleaningBucketIcon from "@hugeicons/core-free-icons/CleaningBucketIcon";
 import CloudOffIcon from "@hugeicons/core-free-icons/CloudOffIcon";
 import CottageIcon from "@hugeicons/core-free-icons/CottageIcon";
 import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
@@ -16,7 +15,7 @@ import Settings02Icon from "@hugeicons/core-free-icons/Settings02Icon";
 
 import { C, F, R, S, T } from "./theme";
 
-export type Onglet = "accueil" | "stock" | "courses" | "menus" | "menage" | "assistant";
+export type Onglet = "accueil" | "stock" | "courses" | "repas" | "assistant";
 
 /** En-tête des écrans racine : marque Doma + pastille de statut (+ déconnexion). */
 export function Entete({ statut, onDeconnexion, onParametres }: { statut: string; onDeconnexion?: () => void; onParametres?: () => void }) {
@@ -182,8 +181,7 @@ const ONGLETS: { cle: Onglet; label: string; icone: IconSvgElement }[] = [
   { cle: "accueil", label: "Accueil", icone: Home01Icon },
   { cle: "stock", label: "Stock", icone: FridgeIcon },
   { cle: "courses", label: "Courses", icone: ShoppingCart01Icon },
-  { cle: "menus", label: "Menus", icone: Restaurant01Icon },
-  { cle: "menage", label: "Ménage", icone: CleaningBucketIcon },
+  { cle: "repas", label: "Repas", icone: Restaurant01Icon },
   { cle: "assistant", label: "Assistant", icone: BubbleChatIcon },
 ];
 

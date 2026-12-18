@@ -69,17 +69,16 @@ import { AssistantScreen } from "./src/screens/Assistant";
 import { ConnexionScreen } from "./src/screens/Connexion";
 import { CoursesScreen } from "./src/screens/Courses";
 import { GaspillageScreen } from "./src/screens/Gaspillage";
-import { MenageScreen } from "./src/screens/Menage";
 import { StockScreen } from "./src/screens/Stock";
 import { TicketTexteScreen } from "./src/screens/TicketTexte";
 import { ValidationTicketScreen } from "./src/screens/ValidationTicket";
 import { Entete, NavBas, Toast, type Onglet } from "./src/ui/composants";
 import { C, F, T } from "./src/ui/theme";
 import { heureCourte } from "./src/ui/format";
-import { MenusScreen } from "./src/screens/Menus";
+import { RepasScreen } from "./src/screens/Repas";
 
 type Route =
-  | { nom: "accueil" | "stock" | "courses" | "menus" | "menage" | "assistant"; zone?: Zone }
+  | { nom: "accueil" | "stock" | "courses" | "repas" | "assistant"; zone?: Zone }
   | { nom: "ticket"; etape: "saisie" | "validation" }
   | { nom: "gaspillage" };
 
@@ -103,14 +102,13 @@ function useDomaState() {
   const route: Route = chemin === "/ticket" ? { nom: "ticket", etape: "saisie" }
     : chemin === "/validation" ? { nom: "ticket", etape: "validation" }
     : chemin === "/gaspillage" ? { nom: "gaspillage" }
-    : chemin === "/menage" ? { nom: "menage" }
-    : ["/menus", "/courses-menus", "/recettes", "/recette", "/edition-recette", "/preferences-cuisine", "/idees-recettes"].includes(chemin) ? { nom: "menus" }
+    : ["/menus", "/menage", "/courses-menus", "/recettes", "/recette", "/edition-recette", "/preferences-cuisine", "/idees-recettes"].includes(chemin) ? { nom: "repas" }
     : { nom: chemin === "/stock" ? "stock" : chemin === "/courses" ? "courses" : chemin === "/assistant" ? "assistant" : "accueil", zone: params.zone };
   const setRoute = useCallback((cible: Route) => {
     if (cible.nom === "stock" && cible.zone) setVueStock((vue) => ({ ...vue, zone: cible.zone! }));
     if (cible.nom === "ticket") router.push(cible.etape === "validation" ? "/validation" : "/ticket");
     else if (cible.nom === "stock" && cible.zone) router.navigate({ pathname: "/stock", params: { zone: cible.zone } });
-    else router.navigate(cible.nom === "accueil" ? "/" : `/${cible.nom}`);
+    else router.navigate(cible.nom === "accueil" ? "/" : cible.nom === "repas" ? "/menus" : `/${cible.nom}`);
   }, []);
   const [message, setMessage] = useState<string | null>(null);
   const [annulation, setAnnulation] = useState<Annulation | null>(null);
@@ -569,9 +567,7 @@ export function DomaPage() {
               />
             )}
 
-            {route.nom === "menus" && <MenusScreen key={foyerCourant} planning={menus} stock={stock} foyerId={foyerCourant} catalogue={catalogue} iaDisponible={!supabaseConfigure || Boolean(session)} signaler={setMessage} onChangement={rafraichir} />}
-
-            {route.nom === "menage" && <MenageScreen key={foyerCourant} foyerId={foyerCourant} stock={stock} catalogue={catalogue} onChangement={rafraichir} />}
+            {route.nom === "repas" && <RepasScreen key={foyerCourant} foyerId={foyerCourant} planning={menus} stock={stock} catalogue={catalogue} iaDisponible={!supabaseConfigure || Boolean(session)} signaler={setMessage} onChangement={rafraichir} />}
 
             {route.nom === "assistant" && (
               <AssistantScreen
