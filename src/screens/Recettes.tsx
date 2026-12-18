@@ -1,24 +1,246 @@
 import { useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
+import { HugeiconsIcon } from "@hugeicons/react-native";
+import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+import ChevronRightIcon from "@hugeicons/core-free-icons/ChevronRightIcon";
+import Restaurant01Icon from "@hugeicons/core-free-icons/Restaurant01Icon";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import Settings02Icon from "@hugeicons/core-free-icons/Settings02Icon";
+import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
+
 import { normaliserNom } from "../db/repositories/produits";
 import type { listerRecettes } from "../db/repositories/recettes";
-import { Bouton, Champ } from "../ui/formulaires";
-import { C, S, T } from "../ui/theme";
+import { ChipAction } from "../ui/composants";
+import { Bouton } from "../ui/formulaires";
+import { C, F, O, R, S, T } from "../ui/theme";
 
 type Resume = Awaited<ReturnType<typeof listerRecettes>>[number];
+
+function dureeTotale(recette: Resume): number | null {
+  if (recette.preparationMin === null || recette.cuissonMin === null) return null;
+  return recette.preparationMin + recette.cuissonMin;
+}
+
 export function RecettesScreen({ recettes, iaDisponible = false }: { recettes: Resume[]; iaDisponible?: boolean }) {
   const [recherche, setRecherche] = useState("");
   const mots = normaliserNom(recherche).split(" ").filter(Boolean);
   const visibles = recettes.filter((r) => mots.every((m) => normaliserNom(r.titre).includes(m)));
-  return <View style={{ flex: 1 }}><View style={{ padding: S.page, gap: S.md }}>
-    <Text style={T.display}>Vos recettes</Text><Text style={T.bodyVariant}>Vos plats habituels, disponibles même hors connexion.</Text>
-    <Bouton texte="Ajouter une recette" onPress={() => router.push("/edition-recette")} />
-    <Champ label="Rechercher une recette" value={recherche} onChangeText={setRecherche} maxLength={200} returnKeyType="search" />
-    <Bouton texte="Préférences cuisine" secondaire onPress={() => router.push("/preferences-cuisine")} />
-    {iaDisponible ? <Bouton texte="Idées de plats avec l’IA" secondaire onPress={() => router.push("/idees-recettes")} /> : null}
-  </View><FlatList data={visibles} keyExtractor={(r) => r.id} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: S.page, paddingBottom: 40 }}
-    ListEmptyComponent={<Text style={[T.bodyVariant, { paddingVertical: S.section }]}>{recherche.trim() ? "Aucune recette ne correspond. Essayez un autre nom." : "Commencez par un plat que vous aimez déjà. La photo et la dictée sont des raccourcis facultatifs ; la saisie manuelle fonctionne hors ligne."}</Text>}
-    renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`Ouvrir la recette ${item.titre}`} onPress={() => router.push({ pathname: "/recette", params: { id: item.id } })} style={({ pressed }) => ({ minHeight: 86, gap: S.xs, paddingVertical: S.lg, borderBottomColor: C.outlineVariant, borderBottomWidth: 1, opacity: pressed ? 0.7 : 1 })}><Text style={T.headline}>{item.titre}</Text><Text style={T.bodyVariant}>{item.portions} portion{item.portions > 1 ? "s" : ""} · {item.preparationMin === null || item.cuissonMin === null ? "Temps à préciser" : `${item.preparationMin + item.cuissonMin} min`}</Text></Pressable>} />
-  </View>;
+  const enRecherche = recherche.trim().length > 0;
+
+  const entete = (
+    <View style={{ gap: S.md, paddingBottom: S.sm }}>
+      <View style={{ gap: S.xs }}>
+        <View style={st.ligneTitre}>
+          <Text style={[T.display, { flex: 1 }]}>Vos recettes</Text>
+          <View style={st.pastilleNb}>
+            <Text style={[T.labelMd, { color: C.onSurfaceVariant, fontFamily: F.semibold }]}>{recettes.length}</Text>
+          </View>
+        </View>
+        <Text style={T.bodyVariant}>Vos plats habituels, disponibles même hors connexion.</Text>
+      </View>
+
+      <View style={st.barreRecherche}>
+        <HugeiconsIcon icon={Search01Icon} size={19} color={C.onSurfaceVariant} strokeWidth={1.9} />
+        <TextInput
+          value={recherche}
+          onChangeText={setRecherche}
+          placeholder="Rechercher une recette…"
+          placeholderTextColor={C.onSurfaceVariant}
+          accessibilityLabel="Rechercher une recette"
+          maxLength={200}
+          returnKeyType="search"
+          style={st.champ}
+        />
+        {enRecherche ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Effacer la recherche"
+            hitSlop={8}
+            onPress={() => setRecherche("")}
+            style={({ pressed }) => [st.effacer, pressed && { opacity: 0.7 }]}
+          >
+            <Text style={[T.labelMd, { color: C.primary, fontFamily: F.semibold }]}>Effacer</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={st.chips}>
+        <ChipAction label="Ajouter une recette" icone={Add01Icon} prioritaire onPress={() => router.push("/edition-recette")} />
+        <ChipAction label="Préférences cuisine" icone={Settings02Icon} onPress={() => router.push("/preferences-cuisine")} />
+        {iaDisponible ? (
+          <ChipAction label="Idées de plats avec l’IA" icone={SparklesIcon} onPress={() => router.push("/idees-recettes")} />
+        ) : null}
+      </View>
+
+      {visibles.length > 0 ? (
+        <Text accessibilityLiveRegion="polite" style={T.labelMd}>
+          {enRecherche ? `${visibles.length} recette${visibles.length > 1 ? "s" : ""} trouvée${visibles.length > 1 ? "s" : ""}` : `${visibles.length} plat${visibles.length > 1 ? "s" : ""} dans votre répertoire`}
+        </Text>
+      ) : null}
+    </View>
+  );
+
+  const vide = enRecherche ? (
+    <View style={st.vide}>
+      <View style={[st.medaillonVide, { backgroundColor: C.primaryTint }]}>
+        <HugeiconsIcon icon={Search01Icon} size={24} color={C.primary} strokeWidth={1.8} />
+      </View>
+      <Text style={T.titleMd}>Aucune recette ne correspond</Text>
+      <Text style={[T.bodyVariant, { textAlign: "center" }]}>
+        Aucun plat ne contient « {recherche.trim()} ». Essayez un autre nom ou effacez la recherche.
+      </Text>
+      <View style={{ alignSelf: "stretch" }}>
+        <Bouton texte="Effacer la recherche" secondaire onPress={() => setRecherche("")} />
+      </View>
+    </View>
+  ) : (
+    <View style={st.vide}>
+      <View style={[st.medaillonVide, { backgroundColor: C.secondaryTint }]}>
+        <HugeiconsIcon icon={Restaurant01Icon} size={24} color={C.secondary} strokeWidth={1.8} />
+      </View>
+      <Text style={T.titleMd}>Aucune recette pour l’instant</Text>
+      <Text style={[T.bodyVariant, { textAlign: "center" }]}>
+        Commencez par un plat que vous aimez déjà. La photo et la dictée sont des raccourcis facultatifs ; la saisie manuelle fonctionne hors ligne.
+      </Text>
+      <View style={{ alignSelf: "stretch" }}>
+        <Bouton texte="Ajouter votre première recette" onPress={() => router.push("/edition-recette")} />
+      </View>
+    </View>
+  );
+
+  return (
+    <FlatList
+      data={visibles}
+      keyExtractor={(r) => r.id}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      contentContainerStyle={st.contenu}
+      ListHeaderComponent={entete}
+      ListEmptyComponent={vide}
+      renderItem={({ item }) => {
+        const duree = dureeTotale(item);
+        return (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Ouvrir la recette ${item.titre}`}
+            onPress={() => router.push({ pathname: "/recette", params: { id: item.id } })}
+            style={({ pressed }) => [st.carte, pressed && { opacity: 0.92 }]}
+          >
+            <View style={st.medaillon}>
+              <Text style={st.lettre}>{item.titre.slice(0, 1).toUpperCase()}</Text>
+            </View>
+            <View style={{ flex: 1, gap: S.sm }}>
+              <Text style={T.titleMd} numberOfLines={2}>
+                {item.titre}
+              </Text>
+              <View style={st.metaLigne}>
+                <View style={st.tag}>
+                  <Text style={[T.labelMd, { color: C.primary, fontFamily: F.semibold }]}>
+                    {item.portions} portion{item.portions > 1 ? "s" : ""}
+                  </Text>
+                </View>
+                <View style={[st.tag, { backgroundColor: C.secondaryTint, borderColor: C.zonePlacardBord }]}>
+                  <Text style={[T.labelMd, { color: C.secondary, fontFamily: F.semibold }]}>
+                    {duree === null ? "Temps à préciser" : `${duree} min`}
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <View style={st.chevronRond}>
+              <HugeiconsIcon icon={ChevronRightIcon} size={18} color={C.primary} strokeWidth={2} />
+            </View>
+          </Pressable>
+        );
+      }}
+    />
+  );
 }
+
+const st = StyleSheet.create({
+  contenu: { padding: S.page, paddingBottom: 110, gap: S.sm },
+  ligneTitre: { flexDirection: "row", alignItems: "center", gap: S.sm },
+  pastilleNb: {
+    minWidth: 28,
+    alignItems: "center",
+    paddingHorizontal: S.sm,
+    paddingVertical: 3,
+    borderRadius: R.full,
+    backgroundColor: C.surfaceLowest,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    ...O.carte,
+  },
+  barreRecherche: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: S.sm,
+    backgroundColor: C.surfaceLowest,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    borderRadius: R.lg,
+    paddingHorizontal: S.md,
+    paddingVertical: S.sm,
+    minHeight: 48,
+    ...O.carte,
+  },
+  champ: { flex: 1, fontFamily: F.regular, fontSize: 14, color: C.onSurface, padding: 0 },
+  effacer: { paddingHorizontal: S.xs, paddingVertical: S.xs },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
+  carte: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: S.md,
+    backgroundColor: C.surfaceLowest,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    borderRadius: R.carte,
+    padding: S.md,
+    ...O.carte,
+  },
+  medaillon: {
+    width: 46,
+    height: 46,
+    borderRadius: 16,
+    backgroundColor: C.primaryTint,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lettre: { fontFamily: F.display, fontSize: 21, lineHeight: 24, color: C.primary },
+  metaLigne: { flexDirection: "row", flexWrap: "wrap", gap: S.xs },
+  tag: {
+    paddingHorizontal: S.sm,
+    paddingVertical: 3,
+    borderRadius: R.full,
+    backgroundColor: C.primaryTint,
+    borderWidth: 1,
+    borderColor: C.zoneFrigoBord,
+  },
+  chevronRond: {
+    width: 32,
+    height: 32,
+    borderRadius: R.full,
+    backgroundColor: C.surfaceLow,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  vide: {
+    alignItems: "center",
+    gap: S.sm,
+    backgroundColor: C.surfaceLowest,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    borderRadius: R.carte,
+    padding: S.xl,
+    marginTop: S.sm,
+    ...O.carte,
+  },
+  medaillonVide: {
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: S.xs,
+  },
+});

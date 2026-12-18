@@ -224,7 +224,7 @@ function useDomaState() {
     }
   };
 
-  const { modifierCourses, modifierFond, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond } = useMemo(() => creerCommandesFoyer(rafraichir, setMessage, setAnnulation, foyerCourant), [rafraichir, foyerCourant]);
+  const { modifierCourses, retirerArticleListe, modifierFond, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond } = useMemo(() => creerCommandesFoyer(rafraichir, setMessage, setAnnulation, foyerCourant), [rafraichir, foyerCourant]);
 
   const validerTicket = async (lignes: LigneTicket[]) => {
     await flushBrouillon();
@@ -359,7 +359,7 @@ function useDomaState() {
     catch { await changerFoyer(foyerCourant); await rafraichir(); throw new Error("La copie est conservée, mais son ouverture a échoué. Le foyer précédent a été réactivé."); }
     router.replace("/");
   };
-  return { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, annulation, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, tachesMenage, modeMenage, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant };
+  return { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, retirerArticleListe, modifierFond, vueStock, setVueStock, annulation, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, tachesMenage, modeMenage, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant };
 }
 
 const DomaContext = createContext<ReturnType<typeof useDomaState> | null>(null);
@@ -394,7 +394,7 @@ function AnnulationCourante() {
 
 export function DomaPage() {
   const conversation = useConversation();
-  const { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, modifierFond, vueStock, setVueStock, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, tachesMenage, modeMenage, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant } = useDoma();
+  const { originesCourses, menus, demarrage, exceptions, brouillon, brouillonPret, erreurBrouillon, modifierBrouillon, flushBrouillon, modifierCourses, retirerArticleListe, modifierFond, vueStock, setVueStock, setAnnulation, foyerCourant, activerFoyer, catalogue, rafraichir, preferences, rayons, sauverReglages, tachesMenage, modeMenage, route, setRoute, policesPretes, erreurPolice, chargement, erreur, stock, bientot, liste, coches, fond, gaspillage, message, setMessage, iaPrete, lignesTicket, ticketMagasin, session, authPrete, contexteIA, cyclerNiveau, congeler, ajouterCourses, creerAuStock, cocher, decocher, ajouterArticleListe, ajouterFond, retirerFond, basculerFond, validerTicket, appliquerActions, dicter, ouvrirTicket, analyserTexteTicket, journaliserAssistant } = useDoma();
   const clavierVisible = useClavierVisible();
   const chemin = usePathname();
   const { id: lotId, action: premiereAction } = useLocalSearchParams<{ id?: string; action?: string }>();
@@ -559,6 +559,7 @@ export function DomaPage() {
                 onCocher={cocher}
                 onDecocher={decocher}
                 onModifier={modifierCourses}
+                onRetirer={securiser(retirerArticleListe)}
                 onModifierFond={modifierFond}
                 onAjouter={ajouterArticleListe}
                 onAjouterFond={ajouterFond}

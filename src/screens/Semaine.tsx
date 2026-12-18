@@ -45,6 +45,8 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
   const changement = async () => { await onChangement(); await chargerExtras(); };
   const actifs = useMemo(() => planning.repas.filter((r) => r.statut !== "annule"), [planning.repas]);
   const parJour = new Map(actifs.map((r) => [r.dateSoir, r]));
+  // On ne montre que les soirs à venir (aujourd’hui compris) : les jours passés ont disparu.
+  const joursAffiches = semaine.filter((j) => j >= aujourdHui);
   const candidats = recettes.filter((r) => r.titre.toLocaleLowerCase().includes(recherche.trim().toLocaleLowerCase())).slice(0, 10);
   const quantifiees = new Map(planning.reservations.map((r) => [`${r.besoin.repasId}:${r.besoin.ingredientCle}`, JSON.stringify(r)]));
   const autres = apercu?.reservations.filter((r) => r.besoin.repasId !== apercu.id && quantifiees.get(`${r.besoin.repasId}:${r.besoin.ingredientCle}`) !== JSON.stringify(r)) ?? [];
@@ -96,8 +98,8 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     if (operation.occupe) return;
     const r = recettes.find((x) => x.id === recetteId);
     if (!r) return;
-    const libre = semaine.find((j) => !parJour.has(j) && j >= aujourdHui) ?? semaine.find((j) => !parJour.has(j));
-    if (!libre) { ouvrir(semaine[0]); return; }
+    const libre = joursAffiches.find((j) => !parJour.has(j)) ?? joursAffiches[joursAffiches.length - 1];
+    if (!libre) return;
     setSelection({ date: libre, repas: null }); setDateSoir(libre); setType("recette"); setRecetteId(recetteId); setPortions(String(preferences.configurees ? preferences.portions : r.portions)); setLibelle("");
     setApercu(null); setConfirmerAnnulation(false); setActualiser(false); setRecherche(""); setCuissonOuverte(false); setRetourAvis(null); setPortionsCongelees("0");
   };
@@ -131,7 +133,10 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
         <Bouton texte="Servi (une portion)" secondaire disabled={operation.occupe} onPress={() => servir(p)} label={`Servir une portion de ${p.titre}`} />
       </View>)}</View>
     </View> : null}
-    {!selection ? <View style={st.soirs}>{semaine.map((jour) => {
+    {!selection ? (joursAffiches.length === 0 ? <View style={st.semainePassee}>
+      <Text style={T.titleMd}>Cette semaine est passée</Text>
+      <Text style={T.bodyVariant}>Passez à la semaine suivante pour préparer vos soirs.</Text>
+    </View> : <View style={st.soirs}>{joursAffiches.map((jour) => {
       const r = parJour.get(jour); const besoins = planning.reservations.filter((b) => b.besoin.repasId === r?.id);
       const incertains = besoins.filter((b) => b.etat === "incertain").length; const manquants = besoins.filter((b) => ["manquant", "partiel"].includes(b.etat)).length;
       const d = new Date(`${jour}T12:00:00`);
@@ -147,7 +152,7 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
           <Text style={T.bodyVariant}>{!r ? "Choisir un repas, des restes ou une sortie" : r.statut === "cuisine" ? "Cuisiné" : jour < aujourdHui ? "Soir passé · à replanifier" : r.type !== "recette" ? noms[r.type] : `${manquants ? `${manquants} ingrédient${manquants > 1 ? "s" : ""} manquant${manquants > 1 ? "s" : ""}` : incertains ? "Disponibilité à vérifier" : "Stock estimé disponible"}${incertains ? ` · ${incertains} à confirmer` : ""}`}</Text>
         </View>
       </Pressable>;
-    })}</View> : null}
+    })}</View>) : null}
     {selection ? <View style={st.edition}>
       <Text accessibilityRole="header" style={T.headline}>{selection.repas ? "Modifier ce soir" : "Prévoir ce soir"}</Text>
       {selection.repas?.statut === "cuisine" ? <View style={st.section}>
@@ -188,7 +193,7 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
       </>}
       <Bouton texte="Fermer sans modifier le planning" secondaire disabled={operation.occupe} onPress={() => { setSelection(null); setApercu(null); }} />
     </View> : null}
-    {!selection && !actifs.some((r) => r.dateSoir >= semaine[0] && r.dateSoir <= semaine[6]) ? <Text style={T.bodyVariant}>Une semaine vide, c’est aussi possible. Touchez un soir pour y prévoir un plat que vous aimez déjà.</Text> : null}
+    {!selection && joursAffiches.length > 0 && !actifs.some((r) => joursAffiches.includes(r.dateSoir)) ? <Text style={T.bodyVariant}>Une semaine vide, c’est aussi possible. Touchez un soir pour y prévoir un plat que vous aimez déjà.</Text> : null}
   </FormulaireDefilant>;
 }
 const st = StyleSheet.create({
@@ -200,6 +205,7 @@ const st = StyleSheet.create({
   flex: { flex: 1, minWidth: 120 },
   choix: { minWidth: 100, flexGrow: 1 },
   soirs: { gap: S.md },
+  semainePassee: { backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.carte, padding: S.lg, gap: S.xs, ...O.carte },
   soir: { flexDirection: "row", alignItems: "flex-start", gap: S.md, padding: S.lg, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.carte, ...O.carte },
   soirAuj: { borderColor: C.primary },
   jourBadge: { width: 50, height: 54, borderRadius: 16, backgroundColor: C.surfaceLow, borderWidth: 1, borderColor: C.hairline, alignItems: "center", justifyContent: "center", gap: 1 },

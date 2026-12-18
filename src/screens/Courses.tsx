@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { HugeiconsIcon } from "@hugeicons/react-native";
 import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
 
 import type { ListeCourse, StockActif, Zone } from "../db/types";
@@ -31,6 +32,7 @@ interface Props {
   onDecocher: (item: ListeCourse) => Promise<void>;
   onAjouter: (libelle: string, magasin: Magasin) => Promise<void>;
   onModifier: (id: string, valeurs: EditionCourses) => Promise<void>;
+  onRetirer: (item: ListeCourse) => Promise<void>;
   onModifierFond: (id: string, valeurs: EditionCourses) => Promise<void>;
   onAjouterFond: (nom: string, declencheur: "bas" | "epuise") => Promise<void>;
   onRetirerFond: (fondId: string) => Promise<void>;
@@ -43,7 +45,7 @@ const DECLENCHEURS: { cle: "bas" | "epuise"; label: string }[] = [
 ];
 
 export function CoursesScreen({
-  onModifier, onModifierFond, origines,
+  onModifier, onRetirer, onModifierFond, origines,
   liste,
   coches,
   fond,
@@ -208,6 +210,7 @@ export function CoursesScreen({
             auMagasin={auMagasin}
             occupes={occupes}
             onModifier={onModifier}
+            onRetirer={onRetirer}
             items={filtre === "supermarche" ? supermarche : marche}
             onToucher={toucherArticle}
             zoneAChoisir={zoneAChoisir}
@@ -267,7 +270,7 @@ export function CoursesScreen({
 }
 
 function Panier({
-  auMagasin, occupes, onModifier, origines,
+  auMagasin, occupes, onModifier, onRetirer, origines,
   items,
   onToucher,
   zoneAChoisir,
@@ -279,6 +282,7 @@ function Panier({
   auMagasin: boolean;
   occupes: string[];
   onModifier: (id: string, valeurs: EditionCourses) => Promise<void>;
+  onRetirer: (item: ListeCourse) => Promise<void>;
   onToucher: (item: ListeCourse) => void;
   zoneAChoisir: string | null;
   onChoisirZone: (item: ListeCourse, zone: Zone) => void;
@@ -324,23 +328,35 @@ function Panier({
                   key={item.id}
                   style={[index > 0 && { borderTopWidth: 1, borderTopColor: C.hairline }]}
                 >
-                  <Pressable
-                    disabled={occupes.includes(item.id)}
-                    onPress={() => onToucher(item)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: false }}
-                    accessibilityLabel={`Cocher ${item.libelle}`}
-                    style={({ pressed }) => [st.ligne, { minHeight: auMagasin ? 84 : 64, opacity: occupes.includes(item.id) ? 0.5 : 1 }, pressed && { backgroundColor: C.surfaceLow }]}
-                  >
-                    <View style={st.case} />
-                    <View style={{ flex: 1, gap: S.xs }}>
-                      <Text style={T.titleSm}>
-                        {item.libelle}
-                        {item.quantite !== null ? ` · ${quantiteMenu(item.quantite, item.unite)}` : ""}
-                      </Text>
-                      <Text style={T.labelMd}>{sousTitreArticle(item)}</Text>
-                    </View>
-                  </Pressable>
+                  <View style={{ flexDirection: "row", alignItems: "center" }}>
+                    <Pressable
+                      disabled={occupes.includes(item.id)}
+                      onPress={() => onToucher(item)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: false }}
+                      accessibilityLabel={`Cocher ${item.libelle}`}
+                      style={({ pressed }) => [st.ligne, { flex: 1, minHeight: auMagasin ? 84 : 64, opacity: occupes.includes(item.id) ? 0.5 : 1 }, pressed && { backgroundColor: C.surfaceLow }]}
+                    >
+                      <View style={st.case} />
+                      <View style={{ flex: 1, gap: S.xs }}>
+                        <Text style={T.titleSm}>
+                          {item.libelle}
+                          {item.quantite !== null ? ` · ${quantiteMenu(item.quantite, item.unite)}` : ""}
+                        </Text>
+                        <Text style={T.labelMd}>{sousTitreArticle(item)}</Text>
+                      </View>
+                    </Pressable>
+                    <Pressable
+                      disabled={occupes.includes(item.id)}
+                      onPress={() => void onRetirer(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Retirer ${item.libelle} de la liste de courses`}
+                      hitSlop={6}
+                      style={({ pressed }) => [st.boutonSupprimer, pressed && { opacity: 0.7 }]}
+                    >
+                      <HugeiconsIcon icon={Delete02Icon} size={18} color={C.onSurfaceVariant} strokeWidth={1.9} />
+                    </Pressable>
+                  </View>
                   {!auMagasin ? <OriginesCourses sources={origines[item.id] ?? []} quantite={item.quantite} unite={item.unite} /> : null}
                   <EditionQuantite quantite={item.quantite} unite={item.unite} magasin={item.magasin ?? "supermarche"} onSauver={(v) => onModifier(item.id, v)} />
                   {zoneAChoisir === item.id ? (
@@ -607,6 +623,17 @@ const st = StyleSheet.create({
     gap: S.md,
     paddingHorizontal: S.lg,
     paddingVertical: S.md,
+  },
+  boutonSupprimer: {
+    width: 38,
+    height: 38,
+    borderRadius: R.full,
+    backgroundColor: C.surfaceLow,
+    borderWidth: 1,
+    borderColor: C.hairline,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: S.md,
   },
   case: {
     width: 28,

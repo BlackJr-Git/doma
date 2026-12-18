@@ -3,7 +3,7 @@ import type { Db } from "../../db/driver";
 import type { ListeCourse, Niveau, StockActif, Zone } from "../../db/types";
 import { atomique } from "../../db/transaction";
 import { ajouterArticle, ajouterListeFond, autoCompleterListe } from "../../db/repositories/courses";
-import { modifierArticleCourses, modifierHabitudes, type EditionCourses, cocherArticle, decocherArticle, retirerListeFond, changerDeclencheurFond, type ListerListeFond } from "../../db/repositories/courses";
+import { modifierArticleCourses, modifierHabitudes, type EditionCourses, cocherArticle, decocherArticle, retirerArticle, retirerListeFond, changerDeclencheurFond, type ListerListeFond } from "../../db/repositories/courses";
 import { entrerLot } from "../../db/repositories/stock";
 import { upsertProduit } from "../../db/repositories/produits";
 import { actionAnnulable, type Annulation } from "../../db/repositories/annulations";
@@ -40,6 +40,7 @@ export function creerCommandesFoyer(rafraichir: () => Promise<void>, afficher: (
     decocher: (item: ListeCourse) => executer(async (db) => { const r = await decocherArticle(db, item.id); return `${item.libelle} remis sur la liste${r === "lot_conserve" ? " (le lot modifié est conservé)" : r === "lot_annule" ? " (lot annulé)" : ""}.`; }),
     ajouterArticleListe: (libelle: string, magasin: "supermarche" | "marche") => executer(async (db, foyerId) => { await ajouterArticle(db, { foyerId, libelleLibre: libelle, magasin, raison: "manuel" }); return `${libelle} ajouté à la liste de courses.`; }),
     modifierCourses: (id: string, valeurs: EditionCourses) => executer((db, foyerId) => modifierArticleCourses(db, foyerId, id, valeurs)),
+    retirerArticleListe: (item: ListeCourse) => executer(async (db) => { await retirerArticle(db, item.id); return `${item.libelle} retiré de la liste de courses.`; }, item.id),
     modifierFond: (id: string, valeurs: EditionCourses) => executer((db, foyerId) => modifierHabitudes(db, foyerId, id, valeurs)),
     ajouterFond: (nom: string, declencheur: "bas" | "epuise") => executer(async (db, foyerId) => { const produitId = await upsertProduit(db, foyerId, { nom }); await ajouterListeFond(db, foyerId, produitId, declencheur); return `${nom} ajouté à la liste de fond.`; }),
     retirerFond: (id: string) => executer(async (db) => { await retirerListeFond(db, id); return "Produit retiré de la liste de fond."; }),
