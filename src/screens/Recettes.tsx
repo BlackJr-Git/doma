@@ -4,10 +4,12 @@ import { router } from "expo-router";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 import ChevronRightIcon from "@hugeicons/core-free-icons/ChevronRightIcon";
+import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import Restaurant01Icon from "@hugeicons/core-free-icons/Restaurant01Icon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 import Settings02Icon from "@hugeicons/core-free-icons/Settings02Icon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
+import UserGroupIcon from "@hugeicons/core-free-icons/UserGroupIcon";
 
 import { normaliserNom } from "../db/repositories/produits";
 import type { listerRecettes } from "../db/repositories/recettes";
@@ -16,6 +18,22 @@ import { Bouton } from "../ui/formulaires";
 import { C, F, O, R, S, T } from "../ui/theme";
 
 type Resume = Awaited<ReturnType<typeof listerRecettes>>[number];
+
+const PALETTES = [
+  { fond: "#F9E9D2", bord: "#E8D2AE", encre: "#7A4A0E" },
+  { fond: "#FBE4DC", bord: "#F0C8BB", encre: "#96331F" },
+  { fond: "#E7EEDB", bord: "#CBDDB6", encre: "#40602A" },
+  { fond: "#EDE2F0", bord: "#D8C2DE", encre: "#63346F" },
+  { fond: "#FBF1CC", bord: "#EBD98E", encre: "#6E5200" },
+  { fond: "#DFEDF8", bord: "#BBD7EC", encre: "#1B5588" },
+] as const;
+
+/** Teinte stable dérivée du titre : chaque plat garde sa couleur d’un affichage à l’autre. */
+function palettePour(titre: string) {
+  let h = 0;
+  for (let i = 0; i < titre.length; i++) h = (h * 31 + titre.charCodeAt(i)) % 9973;
+  return PALETTES[h % PALETTES.length];
+}
 
 function dureeTotale(recette: Resume): number | null {
   if (recette.preparationMin === null || recette.cuissonMin === null) return null;
@@ -120,35 +138,42 @@ export function RecettesScreen({ recettes, iaDisponible = false }: { recettes: R
       ListEmptyComponent={vide}
       renderItem={({ item }) => {
         const duree = dureeTotale(item);
+        const palette = palettePour(item.titre);
         return (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Ouvrir la recette ${item.titre}`}
             onPress={() => router.push({ pathname: "/recette", params: { id: item.id } })}
-            style={({ pressed }) => [st.carte, pressed && { opacity: 0.92 }]}
+            style={({ pressed }) => [st.carte, { borderColor: palette.bord }, pressed && { opacity: 0.92, transform: [{ scale: 0.995 }] }]}
           >
-            <View style={st.medaillon}>
-              <Text style={st.lettre}>{item.titre.slice(0, 1).toUpperCase()}</Text>
+            <View style={[st.medaillon, { backgroundColor: palette.fond }]}>
+              <View pointerEvents="none" style={[st.cercleHaut, { backgroundColor: palette.bord }]} />
+              <View pointerEvents="none" style={[st.cercleBas, { backgroundColor: "rgba(255,255,255,0.55)" }]} />
+              <Text style={[st.lettre, { color: palette.encre }]}>{item.titre.slice(0, 1).toUpperCase()}</Text>
             </View>
             <View style={{ flex: 1, gap: S.sm }}>
-              <Text style={T.titleMd} numberOfLines={2}>
-                {item.titre}
-              </Text>
+              <View style={st.ligneTitreCarte}>
+                <Text style={[st.titre, { flex: 1 }]} numberOfLines={2}>
+                  {item.titre}
+                </Text>
+                <View style={st.chevronRond}>
+                  <HugeiconsIcon icon={ChevronRightIcon} size={16} color={C.primary} strokeWidth={2} />
+                </View>
+              </View>
               <View style={st.metaLigne}>
-                <View style={st.tag}>
-                  <Text style={[T.labelMd, { color: C.primary, fontFamily: F.semibold }]}>
+                <View style={[st.tag, { backgroundColor: palette.fond, borderColor: palette.bord }]}>
+                  <HugeiconsIcon icon={UserGroupIcon} size={13} color={palette.encre} strokeWidth={1.9} />
+                  <Text style={[T.labelMd, { color: palette.encre, fontFamily: F.semibold }]}>
                     {item.portions} portion{item.portions > 1 ? "s" : ""}
                   </Text>
                 </View>
-                <View style={[st.tag, { backgroundColor: C.secondaryTint, borderColor: C.zonePlacardBord }]}>
-                  <Text style={[T.labelMd, { color: C.secondary, fontFamily: F.semibold }]}>
-                    {duree === null ? "Temps à préciser" : `${duree} min`}
+                <View style={[st.tag, duree === null ? st.tagNeutre : st.tagAmbre]}>
+                  <HugeiconsIcon icon={Clock01Icon} size={13} color={duree === null ? C.onSurfaceVariant : C.secondary} strokeWidth={1.9} />
+                  <Text style={[T.labelMd, { color: duree === null ? C.onSurfaceVariant : C.secondary, fontFamily: F.semibold }]}>
+                    {duree === null ? "À préciser" : `${duree} min`}
                   </Text>
                 </View>
               </View>
-            </View>
-            <View style={st.chevronRond}>
-              <HugeiconsIcon icon={ChevronRightIcon} size={18} color={C.primary} strokeWidth={2} />
             </View>
           </Pressable>
         );
@@ -192,33 +217,41 @@ const st = StyleSheet.create({
     alignItems: "center",
     gap: S.md,
     backgroundColor: C.surfaceLowest,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: C.hairline,
-    borderRadius: R.carte,
+    borderRadius: 22,
     padding: S.md,
     ...O.carte,
   },
   medaillon: {
-    width: 46,
-    height: 46,
-    borderRadius: 16,
-    backgroundColor: C.primaryTint,
+    width: 70,
+    height: 70,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
-  lettre: { fontFamily: F.display, fontSize: 21, lineHeight: 24, color: C.primary },
-  metaLigne: { flexDirection: "row", flexWrap: "wrap", gap: S.xs },
+  cercleHaut: { position: "absolute", width: 46, height: 46, borderRadius: 23, top: -18, right: -14, opacity: 0.65 },
+  cercleBas: { position: "absolute", width: 38, height: 38, borderRadius: 19, bottom: -16, left: -10 },
+  lettre: { fontFamily: F.display, fontSize: 32, lineHeight: 36, letterSpacing: -0.5 },
+  titre: { fontFamily: F.display, fontSize: 19, lineHeight: 24, letterSpacing: -0.1, color: C.onSurface },
+  ligneTitreCarte: { flexDirection: "row", alignItems: "flex-start", gap: S.xs },
+  metaLigne: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   tag: {
-    paddingHorizontal: S.sm,
-    paddingVertical: 3,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: R.full,
-    backgroundColor: C.primaryTint,
     borderWidth: 1,
-    borderColor: C.zoneFrigoBord,
   },
+  tagAmbre: { backgroundColor: C.secondaryTint, borderColor: C.zonePlacardBord },
+  tagNeutre: { backgroundColor: C.surfaceLow, borderColor: C.hairline },
   chevronRond: {
-    width: 32,
-    height: 32,
+    width: 26,
+    height: 26,
+    marginTop: -2,
     borderRadius: R.full,
     backgroundColor: C.surfaceLow,
     alignItems: "center",
