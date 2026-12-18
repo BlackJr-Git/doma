@@ -21,15 +21,16 @@ export function FormulaireDefilant(props: ScrollViewProps) {
     ...props,
     style: [{ flex: 1 }, props.style],
   };
-  return Platform.OS === "web"
-    ? <ScrollView {...commun} />
-    : <KeyboardAwareScrollView {...commun} bottomOffset={80} />;
+  // Android : la racine de l'app applique déjà un KeyboardAvoidingView (edge-to-edge) ;
+  // on utilise un ScrollView simple (le KeyboardAwareScrollView a des ratés connus sur Android/Fabric).
+  if (Platform.OS === "web" || Platform.OS === "android") return <ScrollView {...commun} />;
+  return <KeyboardAwareScrollView {...commun} bottomOffset={80} />;
 }
 
 export function EviterClavier({ children }: PropsWithChildren) {
-  return Platform.OS === "web"
-    ? <View style={{ flex: 1 }}>{children}</View>
-    : <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>{children}</KeyboardAvoidingView>;
+  // Sur Android, le KeyboardAvoidingView racine gère déjà le clavier (évite un double décalage).
+  if (Platform.OS === "web" || Platform.OS === "android") return <View style={{ flex: 1 }}>{children}</View>;
+  return <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>{children}</KeyboardAvoidingView>;
 }
 
 export function FermerClavier() {

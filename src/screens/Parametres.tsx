@@ -3,6 +3,7 @@ import { Linking, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View
 import { router } from "expo-router";
 
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
+import AirVentIcon from "@hugeicons/core-free-icons/AirVentIcon";
 import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowUp01Icon from "@hugeicons/core-free-icons/ArrowUp01Icon";
@@ -11,6 +12,7 @@ import BellIcon from "@hugeicons/core-free-icons/BellIcon";
 import BlenderIcon from "@hugeicons/core-free-icons/BlenderIcon";
 import Bread01Icon from "@hugeicons/core-free-icons/Bread01Icon";
 import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import ChefHatIcon from "@hugeicons/core-free-icons/ChefHatIcon";
 import ChevronRightIcon from "@hugeicons/core-free-icons/ChevronRightIcon";
 import CloudUploadIcon from "@hugeicons/core-free-icons/CloudUploadIcon";
@@ -18,7 +20,10 @@ import Coffee01Icon from "@hugeicons/core-free-icons/Coffee01Icon";
 import CookingPotIcon from "@hugeicons/core-free-icons/CookingPotIcon";
 import DishWasherIcon from "@hugeicons/core-free-icons/DishWasherIcon";
 import FireIcon from "@hugeicons/core-free-icons/FireIcon";
+import Fan01Icon from "@hugeicons/core-free-icons/Fan01Icon";
 import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
+import HangerIcon from "@hugeicons/core-free-icons/HangerIcon";
+import HeaterIcon from "@hugeicons/core-free-icons/HeaterIcon";
 import FryIcon from "@hugeicons/core-free-icons/FryIcon";
 import KettleIcon from "@hugeicons/core-free-icons/KettleIcon";
 import LogOutIcon from "@hugeicons/core-free-icons/LogOutIcon";
@@ -32,8 +37,11 @@ import PlayCircleIcon from "@hugeicons/core-free-icons/PlayCircleIcon";
 import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
 import Settings02Icon from "@hugeicons/core-free-icons/Settings02Icon";
 import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
+import SnowflakeIcon from "@hugeicons/core-free-icons/SnowflakeIcon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 import UserRemove01Icon from "@hugeicons/core-free-icons/UserRemove01Icon";
+import VacuumCleanerIcon from "@hugeicons/core-free-icons/VacuumCleanerIcon";
+import WashingMachineIcon from "@hugeicons/core-free-icons/WashingMachineIcon";
 
 import { getDatabasePourFoyer } from "../db/client";
 import type { Preferences, Rayon } from "../db/repositories/parametres";
@@ -56,8 +64,8 @@ interface Props {
   onChangement: () => Promise<void>;
 }
 
-/** Électroménagers courants : la clé correspond au libellé transmis à l'IA. */
-const EQUIPEMENTS: { cle: string; label: string; icone: IconSvgElement }[] = [
+/** Équipements de cuisine : la clé correspond au libellé transmis à l'IA. */
+const EQUIPEMENTS_CUISINE: { cle: string; label: string; icone: IconSvgElement }[] = [
   { cle: "four électrique", label: "Four", icone: OvenIcon },
   { cle: "micro-ondes", label: "Micro-ondes", icone: MicrowaveIcon },
   { cle: "air fryer", label: "Air fryer", icone: FryIcon },
@@ -66,11 +74,24 @@ const EQUIPEMENTS: { cle: string; label: string; icone: IconSvgElement }[] = [
   { cle: "blender", label: "Blender", icone: BlenderIcon },
   { cle: "robot pâtissier", label: "Robot pâtissier", icone: MixerIcon },
   { cle: "barbecue", label: "Barbecue", icone: BbqGrillIcon },
-  { cle: "lave-vaisselle", label: "Lave-vaisselle", icone: DishWasherIcon },
   { cle: "bouilloire", label: "Bouilloire", icone: KettleIcon },
   { cle: "cafetière", label: "Cafetière", icone: Coffee01Icon },
   { cle: "grille-pain", label: "Grille-pain", icone: Bread01Icon },
 ];
+
+/** Machines et appareils de la maison (entretien, linge, ménage). */
+const MACHINES_MAISON: { cle: string; label: string; icone: IconSvgElement }[] = [
+  { cle: "lave-linge", label: "Lave-linge", icone: WashingMachineIcon },
+  { cle: "sèche-linge", label: "Sèche-linge", icone: AirVentIcon },
+  { cle: "lave-vaisselle", label: "Lave-vaisselle", icone: DishWasherIcon },
+  { cle: "aspirateur", label: "Aspirateur", icone: VacuumCleanerIcon },
+  { cle: "fer à repasser", label: "Fer à repasser", icone: HangerIcon },
+  { cle: "ventilateur", label: "Ventilateur", icone: Fan01Icon },
+  { cle: "climatiseur", label: "Climatiseur", icone: SnowflakeIcon },
+  { cle: "chauffage", label: "Chauffage", icone: HeaterIcon },
+];
+
+const EQUIPEMENTS = [...EQUIPEMENTS_CUISINE, ...MACHINES_MAISON];
 
 const JOURS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 
@@ -150,6 +171,49 @@ function LigneSwitch({
   );
 }
 
+function GrilleEquipements({
+  liste,
+  equipements,
+  onBasculer,
+}: {
+  liste: { cle: string; label: string; icone: IconSvgElement }[];
+  equipements: string[];
+  onBasculer: (cle: string) => void;
+}) {
+  return (
+    <View style={st.grilleEquipements}>
+      {liste.map((e) => {
+        const actif = equipements.includes(e.cle);
+        return (
+          <Pressable
+            key={e.cle}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: actif }}
+            accessibilityLabel={`${e.label}${actif ? ", disponible" : ""}`}
+            onPress={() => onBasculer(e.cle)}
+            style={({ pressed }) => [st.tuileEquipement, actif && st.tuileEquipementActive, pressed && { opacity: 0.85 }]}
+          >
+            {actif ? (
+              <View style={st.cocheEquipement}>
+                <HugeiconsIcon icon={Tick02Icon} size={11} color={C.onPrimary} strokeWidth={2.8} />
+              </View>
+            ) : null}
+            <View style={[st.iconeEquipement, actif && { backgroundColor: C.surfaceLowest }]}>
+              <HugeiconsIcon icon={e.icone} size={22} color={actif ? C.primary : C.onSurfaceVariant} strokeWidth={1.8} />
+            </View>
+            <Text
+              style={[T.labelMd, { textAlign: "center", color: actif ? C.primary : C.onSurfaceVariant, fontFamily: actif ? F.semibold : F.medium }]}
+              numberOfLines={2}
+            >
+              {e.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function ParametresScreen({ foyerId, rappels, preferences, rayons, connecte, onSauver, onChangement }: Props) {
   const [valeurs, setValeurs] = useState(preferences);
   const [ordre, setOrdre] = useState(rayons);
@@ -164,7 +228,8 @@ export function ParametresScreen({ foyerId, rappels, preferences, rayons, connec
 
   const [cuisine, setCuisine] = useState<PreferencesCuisine | null>(null);
   const [equipements, setEquipements] = useState<string[]>([]);
-  const [autres, setAutres] = useState("");
+  const [autres, setAutres] = useState<string[]>([]);
+  const [nouvelAppareil, setNouvelAppareil] = useState("");
 
   useEffect(() => {
     let actif = true;
@@ -177,7 +242,7 @@ export function ParametresScreen({ foyerId, rappels, preferences, rayons, connec
         const normalises = p.equipements.map((e) => (connues.has(e.toLowerCase()) ? e.toLowerCase() : e));
         setCuisine({ ...p, equipements: normalises });
         setEquipements(normalises.filter((e) => connues.has(e)));
-        setAutres(normalises.filter((e) => !connues.has(e)).join(", "));
+        setAutres(Array.from(new Set(normalises.filter((e) => !connues.has(e)))));
       } catch {
         // Préférences cuisine illisibles : la section équipement reste vide, le reste fonctionne.
       }
@@ -190,8 +255,25 @@ export function ParametresScreen({ foyerId, rappels, preferences, rayons, connec
   const seuilNum = Math.min(100, Math.max(1, Number.parseInt(seuil, 10) || preferences.seuilCourses));
   const basculerEquipement = (cle: string) =>
     setEquipements((avant) => (avant.includes(cle) ? avant.filter((e) => e !== cle) : [...avant, cle]));
-  const customLibres = autres.split(",").map((s) => s.trim()).filter(Boolean).filter((s) => !EQUIPEMENTS.some((e) => e.cle === s.toLowerCase()));
+  const customLibres = autres.map((s) => s.trim()).filter((s) => s.length > 0 && !EQUIPEMENTS.some((e) => e.cle === s.toLowerCase()));
   const nombreEquipements = equipements.length + customLibres.length;
+  const ajouterAppareil = () => {
+    const valeur = nouvelAppareil.trim();
+    if (!valeur) return;
+    const connue = EQUIPEMENTS.find((e) => e.cle === valeur.toLowerCase() || e.label.toLowerCase() === valeur.toLowerCase());
+    if (connue) {
+      if (!equipements.includes(connue.cle)) {
+        if (nombreEquipements >= 20) { setErreur("20 appareils maximum : retirez-en quelques-uns."); return; }
+        setEquipements((avant) => [...avant, connue.cle]);
+      }
+    } else if (!customLibres.some((a) => a.toLowerCase() === valeur.toLowerCase())) {
+      if (nombreEquipements >= 20) { setErreur("20 appareils maximum : retirez-en quelques-uns."); return; }
+      setAutres((avant) => [...avant, valeur]);
+    }
+    setErreur(null);
+    setNouvelAppareil("");
+  };
+  const retirerAppareil = (nom: string) => setAutres((avant) => avant.filter((a) => a !== nom));
   const deplacerRayon = (index: number, delta: number) => {
     const cible = index + delta;
     if (cible < 0 || cible >= ordre.length) return;
@@ -335,50 +417,58 @@ export function ParametresScreen({ foyerId, rappels, preferences, rayons, connec
           ) : null}
         </Section>
 
-        {/* Électroménagers */}
-        <Section icone={ChefHatIcon} titre="Électroménagers & équipement" description="Cochez ce que vous avez : Doma s’en sert pour proposer vos plats.">
+        {/* Électroménagers & machines */}
+        <Section icone={ChefHatIcon} titre="Électroménagers & machines" description="Cochez ce que vous avez à la maison, ou ajoutez un appareil qui n’est pas dans la liste.">
           <View style={{ padding: S.lg, paddingTop: S.md, gap: S.md }}>
-            <View style={st.grilleEquipements}>
-              {EQUIPEMENTS.map((e) => {
-                const actif = equipements.includes(e.cle);
-                return (
-                  <Pressable
-                    key={e.cle}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: actif }}
-                    accessibilityLabel={`${e.label}${actif ? ", disponible" : ""}`}
-                    onPress={() => basculerEquipement(e.cle)}
-                    style={({ pressed }) => [st.tuileEquipement, actif && st.tuileEquipementActive, pressed && { opacity: 0.85 }]}
-                  >
-                    {actif ? (
-                      <View style={st.cocheEquipement}>
-                        <HugeiconsIcon icon={Tick02Icon} size={11} color={C.onPrimary} strokeWidth={2.8} />
-                      </View>
-                    ) : null}
-                    <View style={[st.iconeEquipement, actif && { backgroundColor: C.surfaceLowest }]}>
-                      <HugeiconsIcon icon={e.icone} size={22} color={actif ? C.primary : C.onSurfaceVariant} strokeWidth={1.8} />
-                    </View>
-                    <Text
-                      style={[T.labelMd, { textAlign: "center", color: actif ? C.primary : C.onSurfaceVariant, fontFamily: actif ? F.semibold : F.medium }]}
-                      numberOfLines={2}
-                    >
-                      {e.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <Text style={st.sousTitreGroupe}>Cuisine</Text>
+            <GrilleEquipements liste={EQUIPEMENTS_CUISINE} equipements={equipements} onBasculer={basculerEquipement} />
             <Separateur />
-            <Champ
-              label="Autre équipement (séparé par des virgules)"
-              value={autres}
-              onChangeText={setAutres}
-              editable={!enCours}
-              maxLength={400}
-              placeholder="Ex. cocotte-minute, yaourtière…"
-            />
+            <Text style={st.sousTitreGroupe}>Maison</Text>
+            <GrilleEquipements liste={MACHINES_MAISON} equipements={equipements} onBasculer={basculerEquipement} />
+            <Separateur />
+            <Text style={T.labelLg}>Ajouter un appareil</Text>
+            <View style={{ flexDirection: "row", gap: S.sm, alignItems: "center" }}>
+              <TextInput
+                accessibilityLabel="Nom d’un appareil à ajouter"
+                value={nouvelAppareil}
+                onChangeText={setNouvelAppareil}
+                onSubmitEditing={ajouterAppareil}
+                editable={!enCours}
+                maxLength={60}
+                placeholder="Ex. machine à laver…"
+                placeholderTextColor={C.onSurfaceVariant}
+                returnKeyType="done"
+                style={st.champAppareil}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ajouter cet appareil"
+                disabled={enCours || !nouvelAppareil.trim()}
+                onPress={ajouterAppareil}
+                style={({ pressed }) => [st.boutonAjouter, (enCours || !nouvelAppareil.trim()) && { opacity: 0.45 }, pressed && { opacity: 0.8 }]}
+              >
+                <Text style={[T.labelLg, { color: C.onPrimary }]}>Ajouter</Text>
+              </Pressable>
+            </View>
+            {customLibres.length > 0 ? (
+              <View style={st.puces}>
+                {customLibres.map((nom) => (
+                  <View key={nom} style={st.puce}>
+                    <Text style={[T.labelMd, { color: C.primary, fontFamily: F.semibold }]}>{nom}</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Retirer ${nom}`}
+                      hitSlop={8}
+                      onPress={() => retirerAppareil(nom)}
+                    >
+                      <HugeiconsIcon icon={Cancel01Icon} size={14} color={C.primary} strokeWidth={2} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : null}
             <Text style={st.aide}>
-              {nombreEquipements} équipement{nombreEquipements > 1 ? "s" : ""} coché{nombreEquipements > 1 ? "s" : ""} — enregistré{nombreEquipements > 1 ? "s" : ""} avec le bouton « Enregistrer » en bas de page.
+              {nombreEquipements} appareil{nombreEquipements > 1 ? "s" : ""} sélectionné{nombreEquipements > 1 ? "s" : ""} · les appareils ajoutés apparaissent aussi dans « Préférences cuisine ». Enregistré avec le bouton « Enregistrer les réglages » en bas de page.
             </Text>
           </View>
         </Section>
@@ -663,10 +753,43 @@ const st = StyleSheet.create({
   chipLabel: { fontFamily: F.medium },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
   bloc: { paddingHorizontal: S.lg, paddingVertical: S.md, gap: S.sm },
+  sousTitreGroupe: { ...T.labelLg, color: C.onSurfaceVariant, textTransform: "uppercase", letterSpacing: 0.6, fontSize: 12 },
+  champAppareil: {
+    flex: 1,
+    minHeight: 46,
+    paddingHorizontal: S.md,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: C.outline,
+    borderRadius: R.md,
+    backgroundColor: C.surfaceLowest,
+    fontSize: 15,
+    color: C.onSurface,
+    fontFamily: F.regular,
+  },
+  boutonAjouter: {
+    minHeight: 46,
+    paddingHorizontal: S.lg,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: R.md,
+    backgroundColor: C.primary,
+  },
+  puces: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
+  puce: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: S.md,
+    paddingVertical: 7,
+    borderRadius: R.full,
+    backgroundColor: C.primaryTint,
+    borderWidth: 1,
+    borderColor: C.primary,
+  },
   grilleEquipements: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
   tuileEquipement: {
-    flexGrow: 1,
-    flexBasis: "30%",
+    width: "31%",
     minHeight: 92,
     alignItems: "center",
     justifyContent: "center",

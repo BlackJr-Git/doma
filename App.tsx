@@ -1,7 +1,7 @@
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { router, Slot, useLocalSearchParams, usePathname } from "expo-router";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { KeyboardProvider, KeyboardToolbar } from "react-native-keyboard-controller";
+import { KeyboardAvoidingView, KeyboardProvider, KeyboardToolbar } from "react-native-keyboard-controller";
 import { useClavierVisible } from "./src/ui/clavier";
 import type { VueStock } from "./src/db/rules/recherche";
 import { useDonneesFoyer } from "./src/features/foyer/donnees";
@@ -375,7 +375,19 @@ export default function App() {
 
 function FoyerProvider() {
   const etat = useDomaState();
-  return <DomaContext.Provider value={etat}><Slot key={etat.foyerCourant} /><AnnulationCourante />{Platform.OS !== "web" ? <KeyboardToolbar><KeyboardToolbar.Prev /><KeyboardToolbar.Next /><KeyboardToolbar.Done text="Terminé" /></KeyboardToolbar> : null}</DomaContext.Provider>;
+  return (
+    <DomaContext.Provider value={etat}>
+      {Platform.OS === "android" ? (
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+          <Slot key={etat.foyerCourant} />
+        </KeyboardAvoidingView>
+      ) : (
+        <Slot key={etat.foyerCourant} />
+      )}
+      <AnnulationCourante />
+      {Platform.OS === "ios" ? <KeyboardToolbar><KeyboardToolbar.Prev /><KeyboardToolbar.Next /><KeyboardToolbar.Done text="Terminé" /></KeyboardToolbar> : null}
+    </DomaContext.Provider>
+  );
 }
 
 function AnnulationCourante() {
