@@ -24,6 +24,8 @@ import { platsDeSecoursDisponibles, portionsCongelables, suggererRecettes, type 
 import { useOperation } from "../features/menus/useOperation";
 import { FormulaireDefilant } from "../ui/clavier";
 import { Chip } from "../ui/composants";
+import { palettePour } from "../ui/palettes";
+import { VignettePlat } from "../ui/VignettePlat";
 import { Bouton, Champ, MessageErreur } from "../ui/formulaires";
 import { C, F, O, R, S, T } from "../ui/theme";
 import { ImpactCoursesMenus, quantiteMenu as quantite } from "./ImpactCoursesMenus";
@@ -183,20 +185,54 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
         <Text style={st.piluleIATexte}>Plus d’idées avec l’IA</Text>
         <HugeiconsIcon icon={ArrowRight02Icon} size={14} color={C.primary} strokeWidth={2} />
       </Pressable>
-      <View style={st.suggestions}>{suggestions.map((s) => <View key={s.recette.id} style={st.suggestion}>
-        <Text style={T.titleMd}>{s.recette.titre}</Text>
-        <Text style={T.bodyVariant}>{[s.raisons.slice(0, 2).join(" · "), s.lots.map((l) => l.lot.nom).slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</Text>
-        <Bouton texte="Prévoir ce plat" secondaire disabled={operation.occupe} onPress={() => choisirSuggestion(s.recette.id)} />
-      </View>)}</View>
+      <View style={st.suggestions}>{suggestions.map((s) => {
+        const palette = palettePour(s.recette.titre);
+        return <View key={s.recette.id} style={[st.suggestion, { borderColor: palette.bord }]}>
+          <View style={st.lignePlat}>
+            <VignettePlat titre={s.recette.titre} taille={48} />
+            <Text style={st.titrePlat}>{s.recette.titre}</Text>
+          </View>
+          <Text style={T.bodyVariant}>{[s.raisons.slice(0, 2).join(" · "), s.lots.map((l) => l.lot.nom).slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Prévoir ce plat : ${s.recette.titre}`}
+            accessibilityState={{ disabled: operation.occupe }}
+            disabled={operation.occupe}
+            onPress={() => choisirSuggestion(s.recette.id)}
+            hitSlop={6}
+            style={({ pressed }) => [st.piluleSecondaire, (pressed || operation.occupe) && { opacity: 0.7 }]}
+          >
+            <Text style={st.piluleSecondaireTexte}>Prévoir ce plat</Text>
+            <HugeiconsIcon icon={ArrowRight02Icon} size={14} color={C.primary} strokeWidth={2} />
+          </Pressable>
+        </View>;
+      })}</View>
     </View> : null}
     {!selection && platsSecours.length ? <View style={st.section}>
       <Text accessibilityRole="header" style={T.headline}>Menu de secours</Text>
       <Text style={T.bodyVariant}>Vos plats maison congelés, prêts à réchauffer les soirs pressés.</Text>
-      <View style={st.suggestions}>{platsSecours.map((p) => <View key={p.id} style={st.suggestion}>
-        <Text style={T.titleMd}>{p.titre}</Text>
-        <Text style={T.bodyVariant}>{p.portions} portion{p.portions > 1 ? "s" : ""} · congelé le {new Date(p.date_congelation).toLocaleDateString("fr-FR")}</Text>
-        <Bouton texte="Servi (une portion)" secondaire disabled={operation.occupe} onPress={() => servir(p)} label={`Servir une portion de ${p.titre}`} />
-      </View>)}</View>
+      <View style={st.suggestions}>{platsSecours.map((p) => {
+        const palette = palettePour(p.titre);
+        return <View key={p.id} style={[st.suggestion, { borderColor: palette.bord }]}>
+          <View style={st.lignePlat}>
+            <VignettePlat titre={p.titre} taille={48} />
+            <Text style={st.titrePlat}>{p.titre}</Text>
+          </View>
+          <Text style={T.bodyVariant}>{p.portions} portion{p.portions > 1 ? "s" : ""} · congelé le {new Date(p.date_congelation).toLocaleDateString("fr-FR")}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Servir une portion de ${p.titre}`}
+            accessibilityState={{ disabled: operation.occupe }}
+            disabled={operation.occupe}
+            onPress={() => servir(p)}
+            hitSlop={6}
+            style={({ pressed }) => [st.piluleSecondaire, (pressed || operation.occupe) && { opacity: 0.7 }]}
+          >
+            <Text style={st.piluleSecondaireTexte}>Servi (une portion)</Text>
+            <HugeiconsIcon icon={Tick02Icon} size={14} color={C.primary} strokeWidth={2} />
+          </Pressable>
+        </View>;
+      })}</View>
     </View> : null}
     {!selection ? (joursAffiches.length === 0 ? <View style={st.semainePassee}>
       <Text style={T.titleMd}>Cette semaine est passée</Text>
@@ -206,14 +242,24 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
       const incertains = besoins.filter((b) => b.etat === "incertain").length; const manquants = besoins.filter((b) => ["manquant", "partiel"].includes(b.etat)).length;
       const d = new Date(`${jour}T12:00:00`);
       const auj = jour === aujourdHui;
-      return <Pressable key={jour} accessibilityRole="button" accessibilityLabel={`${dateLisible(jour)}, ${r?.titre ?? "Rien de prévu"}`} accessibilityState={{ disabled: operation.occupe }} disabled={operation.occupe} onPress={() => ouvrir(jour)} style={({ pressed }) => [st.soir, auj && st.soirAuj, pressed && { opacity: 0.92 }, { opacity: operation.occupe ? 0.5 : 1 }]}>
+      const palette = r ? palettePour(r.titre) : null;
+      return <Pressable key={jour} accessibilityRole="button" accessibilityLabel={`${dateLisible(jour)}, ${r?.titre ?? "Rien de prévu"}`} accessibilityState={{ disabled: operation.occupe }} disabled={operation.occupe} onPress={() => ouvrir(jour)} style={({ pressed }) => [st.soir, palette && { borderColor: palette.bord }, auj && st.soirAuj, pressed && { opacity: 0.92 }, { opacity: operation.occupe ? 0.5 : 1 }]}>
         <View style={[st.jourBadge, auj && st.jourBadgeAuj]}>
           <Text style={[st.jourNum, auj && { color: C.onPrimary }]}>{d.getDate()}</Text>
           <Text style={[st.jourMois, auj && { color: C.primaryTint }]}>{d.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</Text>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[T.labelMd, auj && { color: C.primary, fontFamily: F.semibold }]}>{dateLisible(jour)}{auj ? " · aujourd’hui" : ""}</Text>
-          <Text style={T.titleMd}>{r?.titre ?? "Laisser de la place"}</Text>
+          {palette && r ? (
+            <View style={st.ligneTitreSoir}>
+              <View style={[st.pastilleLettre, { backgroundColor: palette.fond, borderColor: palette.bord }]}>
+                <Text style={[st.pastilleLettreTexte, { color: palette.encre }]}>{r.titre.slice(0, 1).toUpperCase()}</Text>
+              </View>
+              <Text style={[st.titrePlat, { flex: 1, fontSize: 17, lineHeight: 22 }]}>{r.titre}</Text>
+            </View>
+          ) : (
+            <Text style={T.titleMd}>Laisser de la place</Text>
+          )}
           <Text style={T.bodyVariant}>{!r ? "Choisir un repas, des restes ou une sortie" : r.statut === "cuisine" ? "Cuisiné" : jour < aujourdHui ? "Soir passé · à replanifier" : r.type !== "recette" ? noms[r.type] : `${manquants ? `${manquants} ingrédient${manquants > 1 ? "s" : ""} manquant${manquants > 1 ? "s" : ""}` : incertains ? "Disponibilité à vérifier" : "Stock estimé disponible"}${incertains ? ` · ${incertains} à confirmer` : ""}`}</Text>
         </View>
       </Pressable>;
@@ -416,7 +462,25 @@ const st = StyleSheet.create({
   },
   piluleIATexte: { fontFamily: F.semibold, fontSize: 12.5, lineHeight: 17, color: C.primary },
   suggestions: { gap: S.sm },
-  suggestion: { gap: S.xs, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.carte, padding: S.lg, ...O.carte },
+  lignePlat: { flexDirection: "row", alignItems: "center", gap: S.md },
+  titrePlat: { flex: 1, fontFamily: F.display, fontSize: 19, lineHeight: 24, letterSpacing: -0.1, color: C.onSurface },
+  piluleSecondaire: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: R.full,
+    backgroundColor: C.surfaceLow,
+    borderWidth: 1,
+    borderColor: C.outlineVariant,
+  },
+  piluleSecondaireTexte: { fontFamily: F.semibold, fontSize: 12.5, lineHeight: 17, color: C.primary },
+  ligneTitreSoir: { flexDirection: "row", alignItems: "center", gap: S.sm },
+  pastilleLettre: { width: 26, height: 26, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  pastilleLettreTexte: { fontFamily: F.display, fontSize: 14, lineHeight: 17 },
+  suggestion: { gap: S.sm, backgroundColor: C.surfaceLowest, borderWidth: 1.5, borderColor: C.hairline, borderRadius: 22, padding: S.lg, ...O.carte },
   page: { padding: S.page, gap: S.lg, paddingBottom: S.section },
   navigation: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
   flex: { flex: 1, minWidth: 120 },

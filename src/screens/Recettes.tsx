@@ -14,26 +14,12 @@ import UserGroupIcon from "@hugeicons/core-free-icons/UserGroupIcon";
 import { normaliserNom } from "../db/repositories/produits";
 import type { listerRecettes } from "../db/repositories/recettes";
 import { ChipAction } from "../ui/composants";
+import { palettePour } from "../ui/palettes";
+import { VignettePlat } from "../ui/VignettePlat";
 import { Bouton } from "../ui/formulaires";
 import { C, F, O, R, S, T } from "../ui/theme";
 
 type Resume = Awaited<ReturnType<typeof listerRecettes>>[number];
-
-const PALETTES = [
-  { fond: "#F9E9D2", bord: "#E8D2AE", encre: "#7A4A0E" },
-  { fond: "#FBE4DC", bord: "#F0C8BB", encre: "#96331F" },
-  { fond: "#E7EEDB", bord: "#CBDDB6", encre: "#40602A" },
-  { fond: "#EDE2F0", bord: "#D8C2DE", encre: "#63346F" },
-  { fond: "#FBF1CC", bord: "#EBD98E", encre: "#6E5200" },
-  { fond: "#DFEDF8", bord: "#BBD7EC", encre: "#1B5588" },
-] as const;
-
-/** Teinte stable dérivée du titre : chaque plat garde sa couleur d’un affichage à l’autre. */
-function palettePour(titre: string) {
-  let h = 0;
-  for (let i = 0; i < titre.length; i++) h = (h * 31 + titre.charCodeAt(i)) % 9973;
-  return PALETTES[h % PALETTES.length];
-}
 
 function dureeTotale(recette: Resume): number | null {
   if (recette.preparationMin === null || recette.cuissonMin === null) return null;
@@ -146,11 +132,7 @@ export function RecettesScreen({ recettes, iaDisponible = false }: { recettes: R
             onPress={() => router.push({ pathname: "/recette", params: { id: item.id } })}
             style={({ pressed }) => [st.carte, { borderColor: palette.bord }, pressed && { opacity: 0.92, transform: [{ scale: 0.995 }] }]}
           >
-            <View style={[st.medaillon, { backgroundColor: palette.fond }]}>
-              <View pointerEvents="none" style={[st.cercleHaut, { backgroundColor: palette.bord }]} />
-              <View pointerEvents="none" style={[st.cercleBas, { backgroundColor: "rgba(255,255,255,0.55)" }]} />
-              <Text style={[st.lettre, { color: palette.encre }]}>{item.titre.slice(0, 1).toUpperCase()}</Text>
-            </View>
+            <VignettePlat titre={item.titre} />
             <View style={{ flex: 1, gap: S.sm }}>
               <View style={st.ligneTitreCarte}>
                 <Text style={[st.titre, { flex: 1 }]} numberOfLines={2}>
@@ -223,17 +205,6 @@ const st = StyleSheet.create({
     padding: S.md,
     ...O.carte,
   },
-  medaillon: {
-    width: 70,
-    height: 70,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  cercleHaut: { position: "absolute", width: 46, height: 46, borderRadius: 23, top: -18, right: -14, opacity: 0.65 },
-  cercleBas: { position: "absolute", width: 38, height: 38, borderRadius: 19, bottom: -16, left: -10 },
-  lettre: { fontFamily: F.display, fontSize: 32, lineHeight: 36, letterSpacing: -0.5 },
   titre: { fontFamily: F.display, fontSize: 19, lineHeight: 24, letterSpacing: -0.1, color: C.onSurface },
   ligneTitreCarte: { flexDirection: "row", alignItems: "flex-start", gap: S.xs },
   metaLigne: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
