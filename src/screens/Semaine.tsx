@@ -4,6 +4,8 @@ import { router } from "expo-router";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import ArrowRight02Icon from "@hugeicons/core-free-icons/ArrowRight02Icon";
+import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
 import Restaurant01Icon from "@hugeicons/core-free-icons/Restaurant01Icon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
@@ -168,7 +170,19 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     {!selection && suggestions.length ? <View style={st.section}>
       <Text accessibilityRole="header" style={T.headline}>À cuisiner en priorité</Text>
       <Text style={T.bodyVariant}>Vos recettes qui écoulent les produits à périmer et les congelés anciens.</Text>
-      <Bouton texte="Plus d’idées de plats avec l’IA" secondaire disabled={operation.occupe} onPress={() => router.push("/idees-recettes")} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Plus d’idées de plats avec l’IA"
+        accessibilityState={{ disabled: operation.occupe }}
+        disabled={operation.occupe}
+        onPress={() => router.push("/idees-recettes")}
+        hitSlop={6}
+        style={({ pressed }) => [st.piluleIA, (pressed || operation.occupe) && { opacity: 0.7 }]}
+      >
+        <HugeiconsIcon icon={SparklesIcon} size={15} color={C.primary} strokeWidth={1.9} />
+        <Text style={st.piluleIATexte}>Plus d’idées avec l’IA</Text>
+        <HugeiconsIcon icon={ArrowRight02Icon} size={14} color={C.primary} strokeWidth={2} />
+      </Pressable>
       <View style={st.suggestions}>{suggestions.map((s) => <View key={s.recette.id} style={st.suggestion}>
         <Text style={T.titleMd}>{s.recette.titre}</Text>
         <Text style={T.bodyVariant}>{[s.raisons.slice(0, 2).join(" · "), s.lots.map((l) => l.lot.nom).slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</Text>
@@ -388,6 +402,19 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
 }
 const st = StyleSheet.create({
   section: { gap: S.sm, paddingVertical: S.sm },
+  piluleIA: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: R.full,
+    backgroundColor: C.primaryTint,
+    borderWidth: 1,
+    borderColor: C.zoneFrigoBord,
+  },
+  piluleIATexte: { fontFamily: F.semibold, fontSize: 12.5, lineHeight: 17, color: C.primary },
   suggestions: { gap: S.sm },
   suggestion: { gap: S.xs, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.carte, padding: S.lg, ...O.carte },
   page: { padding: S.page, gap: S.lg, paddingBottom: S.section },
