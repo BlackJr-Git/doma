@@ -64,7 +64,12 @@
           "photosPermission": "Doma lit uniquement les photos de tickets ou de recettes que vous choisissez."
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ],
       "expo-sharing"
     ],
     "extra": {
