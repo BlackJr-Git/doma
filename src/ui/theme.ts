@@ -60,24 +60,31 @@ export const F = {
   mono: "IBMPlexMono_500Medium",
 } as const;
 
-export const R = { sm: 8, md: 12, lg: 16, xl: 24, full: 999 } as const;
+export const R = { sm: 8, md: 12, lg: 16, carte: 20, xl: 24, full: 999 } as const;
 export const S = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, section: 24, page: 16 } as const;
 
 /** Ombres portées : décalage + flou doux, jamais de halo. */
 export const O = {
   carte: {
     shadowColor: "#3A2E1A",
-    shadowOpacity: 0.07,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 3,
+  },
+  carteFort: {
+    shadowColor: "#2B2110",
+    shadowOpacity: 0.16,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
   },
   flottant: {
     shadowColor: "#1A1408",
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
 } as const;
 

@@ -11,7 +11,10 @@ import {
   View,
 } from "react-native";
 
-import { HugeiconsIcon } from "@hugeicons/react-native";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
+import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
+import SnowflakeIcon from "@hugeicons/core-free-icons/SnowflakeIcon";
+import Wardrobe01Icon from "@hugeicons/core-free-icons/Wardrobe01Icon";
 import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import ReceiptTextIcon from "@hugeicons/core-free-icons/ReceiptTextIcon";
@@ -38,10 +41,10 @@ interface Props {
   onDicter: (texte: string) => Promise<string>;
 }
 
-const ZONES: { cle: Zone; label: string; sousTitre: string }[] = [
-  { cle: "frigo", label: "Frigo", sousTitre: "Touchez le niveau pour ajuster" },
-  { cle: "congelateur", label: "Congélateur", sousTitre: "Portions & surgelés" },
-  { cle: "placard", label: "Placard", sousTitre: "Épicerie sèche" },
+const ZONES: { cle: Zone; label: string; sousTitre: string; icone: IconSvgElement }[] = [
+  { cle: "frigo", label: "Frigo", sousTitre: "Touchez le niveau pour ajuster", icone: FridgeIcon },
+  { cle: "congelateur", label: "Congélateur", sousTitre: "Portions & surgelés", icone: SnowflakeIcon },
+  { cle: "placard", label: "Placard", sousTitre: "Épicerie sèche", icone: Wardrobe01Icon },
 ];
 
 const NIVEAUX: Record<Niveau, { label: string; couleur: string; fond: string }> = {
@@ -85,6 +88,7 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
   const compter = (z: Zone) => stock.filter((s) => s.zone === z).length;
   const items = trierStock(filtrerStock(stock.filter((s) => s.zone === zone), recherche, filtre));
   const zoneCourante = ZONES.find((z) => z.cle === zone)!;
+  const zs = ZONE_STYLE[zone];
 
   const soumettreDictee = async () => {
     const texte = phrase.trim();
@@ -285,12 +289,18 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
 
       {/* Zone courante */}
       <View style={{ gap: S.md }}>
-        <View style={st.ligneTitre}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm, flex: 1 }}>
-            <View style={[st.puceZone, { backgroundColor: ZONE_STYLE[zone].encre }]} />
-            <Text style={T.headline}>{zoneCourante.label}</Text>
+        <View style={[st.bandeauZone, { backgroundColor: zs.fond, borderColor: zs.bord }]}>
+          <View pointerEvents="none" style={st.filigraneZone}>
+            <HugeiconsIcon icon={zoneCourante.icone} size={104} color={zs.encre} strokeWidth={1.1} />
           </View>
-          <Text style={T.labelMd}>{zoneCourante.sousTitre}</Text>
+          <View style={[st.medaillonBandeau, { backgroundColor: zs.encre }]}>
+            <HugeiconsIcon icon={zoneCourante.icone} size={22} color={C.onPrimary} strokeWidth={1.9} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={T.headline}>{zoneCourante.label}</Text>
+            <Text style={[T.labelMd, { color: zs.encre, fontFamily: F.semibold }]}>{zoneCourante.sousTitre}</Text>
+          </View>
+          <Text style={[st.compteurZone, { color: zs.encre }]}>{items.length}</Text>
         </View>
 
         <View style={st.liste}>
@@ -304,6 +314,9 @@ export function StockScreen({ planning, premiereAction, stock, vue, onVueChange,
                   key={item.id}
                   style={[st.ligne, index > 0 && { borderTopWidth: 1, borderTopColor: C.hairline }]}
                 >
+                  <View style={[st.medaillonLot, { backgroundColor: zs.fond }]}>
+                    <Text style={[st.lettreLot, { color: zs.encre }]}>{item.nom.slice(0, 1).toUpperCase()}</Text>
+                  </View>
                   <Pressable accessibilityRole="button" accessibilityLabel={`Détails de ${item.nom}`} onPress={() => router.push({ pathname: "/produit", params: { id: item.id } })} style={{ flex: 1, gap: S.xs, paddingVertical: 8 }}>
                     <Text style={T.titleSm}>{item.nom}</Text>
                     <SousTitreStock item={item} />
@@ -428,17 +441,31 @@ const st = StyleSheet.create({
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
     borderColor: C.hairline,
-    borderRadius: R.lg,
+    borderRadius: R.carte,
     overflow: "hidden",
     ...O.carte,
   },
-  puceZone: { width: 10, height: 10, borderRadius: R.full },
+  bandeauZone: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: S.md,
+    borderWidth: 1,
+    borderRadius: R.carte,
+    padding: S.lg,
+    overflow: "hidden",
+    ...O.carte,
+  },
+  filigraneZone: { position: "absolute", right: -22, bottom: -26, opacity: 0.16 },
+  medaillonBandeau: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  compteurZone: { fontFamily: F.display, fontSize: 28, lineHeight: 30 },
+  medaillonLot: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", marginLeft: S.lg },
+  lettreLot: { fontFamily: F.display, fontSize: 20, lineHeight: 24 },
   ligne: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: S.md,
-    paddingHorizontal: S.lg,
+    paddingRight: S.lg,
     paddingVertical: S.md,
   },
   pastilleNiveau: {

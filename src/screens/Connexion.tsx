@@ -197,7 +197,7 @@ const st = StyleSheet.create({
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
     borderColor: C.hairline,
-    borderRadius: R.lg,
+    borderRadius: R.carte,
     padding: S.lg,
     gap: S.md,
     ...O.carte,

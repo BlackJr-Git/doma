@@ -13,7 +13,7 @@ import { proposerRecettes, type PropositionRecetteIA } from "../features/ai/clie
 import { FormulaireDefilant } from "../ui/clavier";
 import { EnteteRetour } from "../ui/composants";
 import { Bouton, MessageErreur } from "../ui/formulaires";
-import { C, O, R, S, T } from "../ui/theme";
+import { C, F, O, R, S, T } from "../ui/theme";
 
 interface ResumeRecette { id: string; titre: string; portions: number; preparationMin: number | null; cuissonMin: number | null; revision: number }
 
@@ -179,8 +179,15 @@ export function IdeesRecettesScreen({ foyerId, stock, catalogue, recettes, iaDis
           const minutes = (p.preparationMin ?? 0) + (p.cuissonMin ?? 0);
           return (
             <View key={`${p.titre}-${index}`} style={st.carte}>
-              <Text accessibilityRole="header" style={T.headline}>{p.titre}</Text>
-              <Text style={T.bodyVariant}>{p.description}</Text>
+              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: S.md }}>
+                <View style={st.medaillonIdee}>
+                  <Text style={st.numIdee}>{index + 1}</Text>
+                </View>
+                <View style={{ flex: 1, gap: S.xs }}>
+                  <Text accessibilityRole="header" style={T.headline}>{p.titre}</Text>
+                  <Text style={T.bodyVariant}>{p.description}</Text>
+                </View>
+              </View>
               <View style={st.meta}>
                 <Text style={T.labelMd}>{p.portions} portion{p.portions > 1 ? "s" : ""}</Text>
                 <Text style={T.labelMd}>·</Text>
@@ -227,7 +234,9 @@ export function IdeesRecettesScreen({ foyerId, stock, catalogue, recettes, iaDis
 }
 
 const st = StyleSheet.create({
-  carte: { gap: S.sm, backgroundColor: C.surfaceLowest, borderRadius: R.lg, borderWidth: 1, borderColor: C.hairline, padding: S.md, ...O.carte },
+  carte: { gap: S.md, backgroundColor: C.surfaceLowest, borderRadius: R.carte, borderWidth: 1, borderColor: C.hairline, padding: S.lg, ...O.carte },
+  medaillonIdee: { width: 36, height: 36, borderRadius: 12, backgroundColor: C.primaryTint, alignItems: "center", justifyContent: "center" },
+  numIdee: { fontFamily: F.display, fontSize: 19, lineHeight: 22, color: C.primary },
   meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   detail: { minHeight: 44, justifyContent: "center" },
   squelette: { backgroundColor: C.surfaceContainer, borderRadius: R.sm },

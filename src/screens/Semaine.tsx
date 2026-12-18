@@ -13,7 +13,7 @@ import { platsDeSecoursDisponibles, portionsCongelables, suggererRecettes, type 
 import { useOperation } from "../features/menus/useOperation";
 import { FormulaireDefilant } from "../ui/clavier";
 import { Bouton, Champ, MessageErreur } from "../ui/formulaires";
-import { C, O, R, S, T } from "../ui/theme";
+import { C, F, O, R, S, T } from "../ui/theme";
 import { ImpactCoursesMenus, quantiteMenu as quantite } from "./ImpactCoursesMenus";
 
 type ResumeRecette = Awaited<ReturnType<typeof listerRecettes>>[number];
@@ -134,10 +134,18 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     {!selection ? <View style={st.soirs}>{semaine.map((jour) => {
       const r = parJour.get(jour); const besoins = planning.reservations.filter((b) => b.besoin.repasId === r?.id);
       const incertains = besoins.filter((b) => b.etat === "incertain").length; const manquants = besoins.filter((b) => ["manquant", "partiel"].includes(b.etat)).length;
-      return <Pressable key={jour} accessibilityRole="button" accessibilityLabel={`${dateLisible(jour)}, ${r?.titre ?? "Rien de prévu"}`} accessibilityState={{ disabled: operation.occupe }} disabled={operation.occupe} onPress={() => ouvrir(jour)} style={({ pressed }) => [st.soir, pressed && { backgroundColor: C.surfaceLow }, { opacity: operation.occupe ? 0.5 : 1 }]}>
-        <Text style={[T.labelMd, jour === aujourdHui && { color: C.primary }]}>{dateLisible(jour)}{jour === aujourdHui ? " · aujourd’hui" : ""}</Text>
-        <Text style={T.titleMd}>{r?.titre ?? "Laisser de la place"}</Text>
-        <Text style={T.bodyVariant}>{!r ? "Choisir un repas, des restes ou une sortie" : r.statut === "cuisine" ? "Cuisiné" : jour < aujourdHui ? "Soir passé · à replanifier" : r.type !== "recette" ? noms[r.type] : `${manquants ? `${manquants} ingrédient${manquants > 1 ? "s" : ""} manquant${manquants > 1 ? "s" : ""}` : incertains ? "Disponibilité à vérifier" : "Stock estimé disponible"}${incertains ? ` · ${incertains} à confirmer` : ""}`}</Text>
+      const d = new Date(`${jour}T12:00:00`);
+      const auj = jour === aujourdHui;
+      return <Pressable key={jour} accessibilityRole="button" accessibilityLabel={`${dateLisible(jour)}, ${r?.titre ?? "Rien de prévu"}`} accessibilityState={{ disabled: operation.occupe }} disabled={operation.occupe} onPress={() => ouvrir(jour)} style={({ pressed }) => [st.soir, auj && st.soirAuj, pressed && { opacity: 0.92 }, { opacity: operation.occupe ? 0.5 : 1 }]}>
+        <View style={[st.jourBadge, auj && st.jourBadgeAuj]}>
+          <Text style={[st.jourNum, auj && { color: C.onPrimary }]}>{d.getDate()}</Text>
+          <Text style={[st.jourMois, auj && { color: C.primaryTint }]}>{d.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</Text>
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[T.labelMd, auj && { color: C.primary, fontFamily: F.semibold }]}>{dateLisible(jour)}{auj ? " · aujourd’hui" : ""}</Text>
+          <Text style={T.titleMd}>{r?.titre ?? "Laisser de la place"}</Text>
+          <Text style={T.bodyVariant}>{!r ? "Choisir un repas, des restes ou une sortie" : r.statut === "cuisine" ? "Cuisiné" : jour < aujourdHui ? "Soir passé · à replanifier" : r.type !== "recette" ? noms[r.type] : `${manquants ? `${manquants} ingrédient${manquants > 1 ? "s" : ""} manquant${manquants > 1 ? "s" : ""}` : incertains ? "Disponibilité à vérifier" : "Stock estimé disponible"}${incertains ? ` · ${incertains} à confirmer` : ""}`}</Text>
+        </View>
       </Pressable>;
     })}</View> : null}
     {selection ? <View style={st.edition}>
@@ -186,14 +194,19 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
 const st = StyleSheet.create({
   section: { gap: S.sm, paddingVertical: S.sm },
   suggestions: { gap: S.sm },
-  suggestion: { gap: S.xs, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.lg, padding: S.lg, ...O.carte },
+  suggestion: { gap: S.xs, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.carte, padding: S.lg, ...O.carte },
   page: { padding: S.page, gap: S.lg, paddingBottom: S.section },
   navigation: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
   flex: { flex: 1, minWidth: 120 },
   choix: { minWidth: 100, flexGrow: 1 },
-  soirs: { gap: S.sm },
-  soir: { padding: S.lg, gap: S.xs, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.lg, ...O.carte },
-  edition: { gap: S.md, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.lg, padding: S.lg, ...O.carte },
+  soirs: { gap: S.md },
+  soir: { flexDirection: "row", alignItems: "flex-start", gap: S.md, padding: S.lg, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.carte, ...O.carte },
+  soirAuj: { borderColor: C.primary },
+  jourBadge: { width: 50, height: 54, borderRadius: 16, backgroundColor: C.surfaceLow, borderWidth: 1, borderColor: C.hairline, alignItems: "center", justifyContent: "center", gap: 1 },
+  jourBadgeAuj: { backgroundColor: C.primary, borderColor: C.primary },
+  jourNum: { fontFamily: F.display, fontSize: 21, lineHeight: 23, color: C.onSurface },
+  jourMois: { fontFamily: F.medium, fontSize: 11, lineHeight: 13, letterSpacing: 0.5, color: C.onSurfaceVariant, textTransform: "uppercase" },
+  edition: { gap: S.md, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.carte, padding: S.lg, ...O.carte },
   apercu: { gap: S.md, backgroundColor: C.surfaceLow, borderRadius: R.lg, padding: S.lg },
   ingredient: { gap: S.xs, paddingVertical: S.sm },
 });

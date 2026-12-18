@@ -6,14 +6,16 @@ import { quantiteMenu } from "./ImpactCoursesMenus";
 import { FormulaireDefilant } from "../ui/clavier";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { HugeiconsIcon } from "@hugeicons/react-native";
 import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
 
 import type { ListeCourse, StockActif, Zone } from "../db/types";
 import { coursesPourMagasin } from "../db/rules/magasin";
 import { Bouton, Champ, MessageErreur } from "../ui/formulaires";
 import type { EditionCourses, ListerListeFond } from "../db/repositories/courses";
 import { Chip, ChipAction } from "../ui/composants";
-import { C, F, O, R, S, T } from "../ui/theme";
+import { C, F, O, R, S, T, ZONE_STYLE } from "../ui/theme";
 import { heureCourte, libelleZone } from "../ui/format";
 
 type Filtre = "supermarche" | "marche" | "fond";
@@ -114,14 +116,36 @@ export function CoursesScreen({
       </View>
 
       {filtre !== "fond" && restants + cochesMagasin.length > 0 ? (
-        <View style={{ gap: S.xs }} accessibilityLabel={`${cochesMagasin.length} sur ${restants + cochesMagasin.length} articles préparés`}>
-          <View style={st.barreFond}>
-            <View style={[st.barreRemplie, { width: `${Math.round((cochesMagasin.length / (restants + cochesMagasin.length)) * 100)}%` }]} />
+        <View
+          style={st.carteProgression}
+          accessibilityLabel={`${cochesMagasin.length} sur ${restants + cochesMagasin.length} articles préparés`}
+        >
+          <View pointerEvents="none" style={st.filigraneProgression}>
+            <HugeiconsIcon icon={ShoppingCart01Icon} size={122} color={C.onPrimary} strokeWidth={1.1} />
           </View>
-          <Text style={T.labelMd}>
-            {cochesMagasin.length} sur {restants + cochesMagasin.length} préparé{cochesMagasin.length > 1 ? "s" : ""}
-            {restants > 0 ? ` · ${restants} restant${restants > 1 ? "s" : ""}` : " · tout est coché"}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: S.md }}>
+            <View style={{ gap: 2 }}>
+              <Text style={st.progressionTitre}>
+                {cochesMagasin.length} sur {restants + cochesMagasin.length}
+              </Text>
+              <Text style={[T.labelMd, { color: C.primaryTint, fontFamily: F.semibold }]}>
+                article{restants + cochesMagasin.length > 1 ? "s" : ""} prêt{restants + cochesMagasin.length > 1 ? "s" : ""}
+              </Text>
+            </View>
+            <View style={st.pastilleReste}>
+              <Text style={[T.labelMd, { color: C.onPrimary, fontFamily: F.semibold }]}>
+                {restants > 0 ? `${restants} restant${restants > 1 ? "s" : ""}` : "Tout est coché"}
+              </Text>
+            </View>
+          </View>
+          <View style={st.barreProgression}>
+            <View
+              style={[
+                st.barreRemplieProgression,
+                { width: `${Math.round((cochesMagasin.length / (restants + cochesMagasin.length)) * 100)}%` },
+              ]}
+            />
+          </View>
         </View>
       ) : null}
 
@@ -282,8 +306,17 @@ function Panier({
         return (
           <View key={rayon} style={{ gap: S.sm }}>
             <View style={st.ligneTitre}>
-              <Text style={st.titreRayon}>{rayon}</Text>
-              {destination ? <Text style={T.labelMd}>→ {libelleZone(destination)}</Text> : null}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm }}>
+                <Text style={st.titreRayon}>{rayon}</Text>
+                <View style={st.pastilleRayon}>
+                  <Text style={[T.labelMd, { color: C.onSurfaceVariant, fontFamily: F.semibold }]}>{articles.length}</Text>
+                </View>
+              </View>
+              {destination ? (
+                <View style={[st.tagZone, { backgroundColor: ZONE_STYLE[destination].fond, borderColor: ZONE_STYLE[destination].bord }]}>
+                  <Text style={[T.labelMd, { color: ZONE_STYLE[destination].encre, fontFamily: F.semibold }]}>→ {libelleZone(destination)}</Text>
+                </View>
+              ) : null}
             </View>
             <View style={st.liste}>
               {articles.map((item, index) => (
@@ -506,17 +539,49 @@ function sousTitreArticle(item: ListeCourse): string {
 }
 
 const st = StyleSheet.create({
-  barreFond: { height: 6, borderRadius: R.full, backgroundColor: C.surfaceHigh, overflow: "hidden" },
-  barreRemplie: { height: 6, borderRadius: R.full, backgroundColor: C.success },
+  carteProgression: {
+    backgroundColor: C.primary,
+    borderRadius: R.carte,
+    padding: S.lg,
+    gap: S.md,
+    overflow: "hidden",
+    ...O.carteFort,
+  },
+  filigraneProgression: { position: "absolute", right: -26, bottom: -30, opacity: 0.1 },
+  progressionTitre: { fontFamily: F.display, fontSize: 27, lineHeight: 31, color: C.onPrimary },
+  pastilleReste: {
+    paddingHorizontal: S.md,
+    paddingVertical: 4,
+    borderRadius: R.full,
+    backgroundColor: C.primaryContainer,
+  },
+  barreProgression: { height: 8, borderRadius: R.full, backgroundColor: C.primaryContainer, overflow: "hidden" },
+  barreRemplieProgression: { height: 8, borderRadius: R.full, backgroundColor: C.accent },
+  pastilleRayon: {
+    minWidth: 22,
+    alignItems: "center",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: R.full,
+    backgroundColor: C.surfaceLowest,
+    borderWidth: 1,
+    borderColor: C.hairline,
+  },
+  tagZone: {
+    paddingHorizontal: S.sm,
+    paddingVertical: 3,
+    borderRadius: R.full,
+    borderWidth: 1,
+  },
   contenu: { padding: S.page, paddingTop: S.lg, paddingBottom: 96, gap: S.xl },
   ligneTitre: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: S.sm },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
-  titreRayon: { fontFamily: F.semibold, fontSize: 14, lineHeight: 20, color: C.onSurfaceVariant },
+  titreRayon: { fontFamily: F.semibold, fontSize: 13, lineHeight: 18, letterSpacing: 0.7, textTransform: "uppercase", color: C.onSurfaceVariant },
   liste: {
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
     borderColor: C.hairline,
-    borderRadius: R.lg,
+    borderRadius: R.carte,
     overflow: "hidden",
     ...O.carte,
   },
@@ -544,11 +609,12 @@ const st = StyleSheet.create({
     paddingVertical: S.md,
   },
   case: {
-    width: 24,
-    height: 24,
-    borderRadius: R.full,
-    borderWidth: 1.5,
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    borderWidth: 2,
     borderColor: C.outline,
+    backgroundColor: C.surfaceLowest,
   },
   formulaire: {
     backgroundColor: C.surfaceLowest,

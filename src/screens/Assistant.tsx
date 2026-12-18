@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 
 import { HugeiconsIcon } from "@hugeicons/react-native";
 import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
+import CottageIcon from "@hugeicons/core-free-icons/CottageIcon";
 import FridgeIcon from "@hugeicons/core-free-icons/FridgeIcon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
@@ -200,12 +201,17 @@ export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions, on
                 <Text style={st.texteUtilisateur}>{m.texte}</Text>
               </View>
             ) : (
-              <View key={m.id} style={st.bulleDoma}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: S.xs }}>
-                  <HugeiconsIcon icon={SparklesIcon} size={16} color={C.primary} strokeWidth={1.8} />
-                  <Text style={st.metaDoma}>{m.meta ?? "Doma"}</Text>
+              <View key={m.id} style={st.ligneDoma}>
+                <View style={st.avatarDoma}>
+                  <HugeiconsIcon icon={CottageIcon} size={15} color={C.onPrimary} strokeWidth={1.9} />
                 </View>
-                <Text style={st.texteDoma}>{m.texte}</Text>
+                <View style={st.bulleDoma}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: S.xs }}>
+                    <HugeiconsIcon icon={SparklesIcon} size={15} color={C.primary} strokeWidth={1.9} />
+                    <Text style={st.metaDoma}>{m.meta ?? "Doma"}</Text>
+                  </View>
+                  <Text style={st.texteDoma}>{m.texte}</Text>
+                </View>
               </View>
             ),
           )}
@@ -214,13 +220,16 @@ export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions, on
             const description = decrireAction(item.action);
             return (
               <View key={item.id} style={st.carteAction}>
-                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: S.sm }}>
-                  <View style={{ flex: 1, gap: S.xs }}>
+                <View style={st.capAction}>
+                  <View style={st.medaillonAction}>
+                    <HugeiconsIcon icon={FridgeIcon} size={20} color={C.onPrimary} strokeWidth={1.9} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
                     <Text style={st.labelAction}>Action proposée</Text>
                     <Text style={T.titleMd}>{description.titre}</Text>
                   </View>
-                  <HugeiconsIcon icon={FridgeIcon} size={20} color={C.primary} strokeWidth={1.8} />
                 </View>
+                <View style={st.corpsAction}>
                 <Text style={T.bodyVariant}>{description.texte}</Text>
                 <View style={st.actions}>
                   <Pressable
@@ -238,15 +247,21 @@ export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions, on
                     <Text style={[T.labelLg, { color: C.onSurface }]}>Annuler</Text>
                   </Pressable>
                 </View>
+                </View>
               </View>
             );
           })}
 
           {envoi ? (
-            <View style={st.bulleDoma}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: S.xs }}>
-                <HugeiconsIcon icon={SparklesIcon} size={16} color={C.primary} strokeWidth={1.8} />
-                <Text style={st.metaDoma}>Doma · réflexion…</Text>
+            <View style={st.ligneDoma}>
+              <View style={st.avatarDoma}>
+                <HugeiconsIcon icon={CottageIcon} size={15} color={C.onPrimary} strokeWidth={1.9} />
+              </View>
+              <View style={st.bulleDoma}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: S.xs }}>
+                  <HugeiconsIcon icon={SparklesIcon} size={15} color={C.primary} strokeWidth={1.9} />
+                  <Text style={st.metaDoma}>Doma · réflexion…</Text>
+                </View>
               </View>
             </View>
           ) : null}
@@ -305,14 +320,24 @@ const st = StyleSheet.create({
     paddingVertical: S.md,
   },
   texteUtilisateur: { fontFamily: F.regular, fontSize: 14, lineHeight: 20, color: C.onPrimary },
+  ligneDoma: { flexDirection: "row", alignItems: "flex-start", gap: S.sm, alignSelf: "flex-start", maxWidth: "96%" },
+  avatarDoma: {
+    width: 30,
+    height: 30,
+    borderRadius: 11,
+    backgroundColor: C.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+    ...O.carte,
+  },
   bulleDoma: {
-    alignSelf: "flex-start",
-    maxWidth: "92%",
+    flexShrink: 1,
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
     borderColor: C.hairline,
-    borderRadius: R.lg,
-    borderBottomLeftRadius: R.sm,
+    borderRadius: R.carte,
+    borderTopLeftRadius: R.sm,
     padding: S.lg,
     gap: S.sm,
     ...O.carte,
@@ -323,12 +348,23 @@ const st = StyleSheet.create({
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
     borderColor: C.hairline,
-    borderRadius: R.lg,
-    padding: S.lg,
-    gap: S.md,
+    borderRadius: R.carte,
+    overflow: "hidden",
     ...O.carte,
   },
-  labelAction: { ...T.labelMd, color: C.secondary },
+  capAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: S.md,
+    paddingHorizontal: S.lg,
+    paddingVertical: S.md,
+    backgroundColor: C.primaryTint,
+    borderBottomWidth: 1,
+    borderBottomColor: C.zoneFrigoBord,
+  },
+  medaillonAction: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
+  corpsAction: { padding: S.lg, gap: S.md },
+  labelAction: { ...T.labelMd, color: C.primary, fontFamily: F.semibold },
   actions: { flexDirection: "row", alignItems: "center", gap: S.sm },
   bouton: {
     flexDirection: "row",

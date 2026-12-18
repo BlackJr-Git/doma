@@ -145,71 +145,53 @@ export function AccueilScreen({
           </Text>
         </View>
 
-        {propositions.map((p) => (
-          <View key={p.cle} style={st.carteProposition}>
-            {p.type === "congeler" ? (
-              <>
-                <View style={st.ligneHaut}>
-                  <View style={{ flex: 1, gap: S.xs }}>
-                    <Text style={T.titleMd}>{p.item.nom}</Text>
-                    <Text style={[T.labelMd, { color: C.secondary }]}>
-                      {p.item.date_peremption_estimee
-                        ? echeanceConsommation(p.item.date_peremption_estimee)
-                        : "À consommer bientôt"} · {libelleZone(p.item.zone)}
-                    </Text>
-                  </View>
-                  <HugeiconsIcon icon={SparklesIcon} size={22} color={C.secondary} strokeWidth={1.6} />
+        {propositions.map((p) => {
+          const congel = p.type === "congeler";
+          const teinte = congel ? C.secondaryTint : C.primaryTint;
+          const bordTeinte = congel ? C.zonePlacardBord : C.zoneFrigoBord;
+          const encre = congel ? C.secondary : C.primary;
+          const titre = congel ? p.item.nom : p.nomGroupe;
+          const meta = congel
+            ? `${p.item.date_peremption_estimee ? echeanceConsommation(p.item.date_peremption_estimee) : "À consommer bientôt"} · ${libelleZone(p.item.zone)}`
+            : "Plus rien · Liste de courses";
+          const description = congel
+            ? "Pas encore cuisiné ? Je vous propose de le déplacer au congélateur pour prolonger sa durée de vie."
+            : "Vous n’en avez plus. L’ajouter à la liste de courses ?";
+          return (
+            <View key={p.cle} style={st.carteProposition}>
+              <View style={[st.capProposition, { backgroundColor: teinte, borderBottomColor: bordTeinte }]}>
+                <View style={[st.medaillonAction, { backgroundColor: encre }]}>
+                  <HugeiconsIcon icon={congel ? SnowflakeIcon : ShoppingCart01Icon} size={20} color={C.onPrimary} strokeWidth={1.9} />
                 </View>
-                <Text style={[T.bodyVariant, { color: C.onSurfaceVariant }]}>
-                  Pas encore cuisiné ? Je vous propose de le déplacer au congélateur pour prolonger sa durée de vie.
-                </Text>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={T.titleMd}>{titre}</Text>
+                  <Text style={[T.labelMd, { color: encre, fontFamily: F.semibold }]}>{meta}</Text>
+                </View>
+                {congel ? <HugeiconsIcon icon={SparklesIcon} size={20} color={encre} strokeWidth={1.6} /> : null}
+              </View>
+              <View style={st.corpsProposition}>
+                <Text style={T.bodyVariant}>{description}</Text>
                 <View style={st.actions}>
                   <Pressable
-                    style={st.boutonPrincipal}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [st.boutonPrincipal, O.carte, pressed && { opacity: 0.9 }]}
                     onPress={async () => {
-                      await onCongeler(p.item);
+                      if (congel) await onCongeler(p.item);
+                      else await onAjouterCourses(p.item);
                       ignorer(p.cle);
                     }}
                   >
-                    <HugeiconsIcon icon={SnowflakeIcon} size={18} color={C.onPrimary} strokeWidth={1.8} />
-                    <Text style={[T.labelLg, { color: C.onPrimary }]}>Congeler</Text>
+                    <HugeiconsIcon icon={congel ? SnowflakeIcon : AddToListIcon} size={18} color={C.onPrimary} strokeWidth={1.9} />
+                    <Text style={[T.labelLg, { color: C.onPrimary }]}>{congel ? "Congeler" : "Ajouter aux courses"}</Text>
                   </Pressable>
-                  <Pressable style={st.boutonSecondaire} onPress={() => ignorer(p.cle)}>
-                    <Text style={T.labelLg}>Plus tard</Text>
-                  </Pressable>
-                </View>
-              </>
-            ) : (
-              <>
-                <View style={st.ligneHaut}>
-                  <View style={{ flex: 1, gap: S.xs }}>
-                    <Text style={T.titleMd}>{p.nomGroupe}</Text>
-                    <Text style={[T.labelMd, { color: C.onSurfaceVariant }]}>Plus rien · Liste de courses</Text>
-                  </View>
-                  <HugeiconsIcon icon={ShoppingCart01Icon} size={22} color={C.primary} strokeWidth={1.6} />
-                </View>
-                <Text style={[T.bodyVariant, { color: C.onSurfaceVariant }]}>
-                  Vous n’en avez plus. L’ajouter à la liste de courses ?
-                </Text>
-                <View style={st.actions}>
-                  <Pressable
-                    style={st.boutonPrincipal}
-                    onPress={async () => {
-                      await onAjouterCourses(p.item);
-                      ignorer(p.cle);
-                    }}
-                  >
-                    <HugeiconsIcon icon={AddToListIcon} size={18} color={C.onPrimary} strokeWidth={1.8} />
-                    <Text style={[T.labelLg, { color: C.onPrimary }]}>Ajouter aux courses</Text>
-                  </Pressable>
-                  <Pressable style={st.boutonSecondaire} onPress={() => ignorer(p.cle)}>
-                    <Text style={T.labelLg}>Ignorer</Text>
+                  <Pressable accessibilityRole="button" style={({ pressed }) => [st.boutonSecondaire, pressed && { opacity: 0.8 }]} onPress={() => ignorer(p.cle)}>
+                    <Text style={[T.labelLg, { color: C.onSurfaceVariant }]}>{congel ? "Plus tard" : "Ignorer"}</Text>
                   </Pressable>
                 </View>
-              </>
-            )}
-          </View>
-        ))}
+              </View>
+            </View>
+          );
+        })}
       </View>
 
       {/* Stock par zone */}
@@ -253,37 +235,37 @@ export function AccueilScreen({
       </View>
 
       {/* Aperçu liste de courses */}
-      <Pressable style={st.carteCourses} onPress={onOuvrirCourses}>
-        <View style={st.enteteSection}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm }}>
-            <View style={[st.badgeIcone, { backgroundColor: C.primaryTint }]}>
-              <HugeiconsIcon icon={ShoppingCart01Icon} size={18} color={C.primary} strokeWidth={1.9} />
-            </View>
-            <Text style={T.titleMd}>Liste de courses</Text>
-          </View>
-          <HugeiconsIcon icon={ChevronRightIcon} size={20} color={C.onSurfaceVariant} strokeWidth={1.8} />
+      <Pressable accessibilityRole="button" style={({ pressed }) => [st.carteLien, pressed && { opacity: 0.92 }]} onPress={onOuvrirCourses}>
+        <View style={[st.medaillonLien, { backgroundColor: C.primary }]}>
+          <HugeiconsIcon icon={ShoppingCart01Icon} size={22} color={C.onPrimary} strokeWidth={1.9} />
         </View>
-        <Text style={[T.bodyVariant, { color: C.onSurfaceVariant }]}>
-          {liste.length} article{liste.length > 1 ? "s" : ""} prêt{liste.length > 1 ? "s" : ""} · Supermarché ({nbSupermarche}) et Marché ({nbMarche})
-        </Text>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={T.titleMd}>Liste de courses</Text>
+          <Text style={T.bodyVariant}>
+            {liste.length} article{liste.length > 1 ? "s" : ""} prêt{liste.length > 1 ? "s" : ""} · Supermarché ({nbSupermarche}) et Marché ({nbMarche})
+          </Text>
+        </View>
+        <View style={st.chevronRond}>
+          <HugeiconsIcon icon={ChevronRightIcon} size={18} color={C.primary} strokeWidth={2} />
+        </View>
       </Pressable>
 
       {/* Gaspillage */}
-      <Pressable style={st.carteCourses} onPress={onOuvrirGaspillage}>
-        <View style={st.enteteSection}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: S.sm }}>
-            <View style={[st.badgeIcone, { backgroundColor: C.secondaryTint }]}>
-              <HugeiconsIcon icon={Delete02Icon} size={18} color={C.secondary} strokeWidth={1.9} />
-            </View>
-            <Text style={T.titleMd}>Gaspillage</Text>
-          </View>
-          <HugeiconsIcon icon={ChevronRightIcon} size={20} color={C.onSurfaceVariant} strokeWidth={1.8} />
+      <Pressable accessibilityRole="button" style={({ pressed }) => [st.carteLien, pressed && { opacity: 0.92 }]} onPress={onOuvrirGaspillage}>
+        <View style={[st.medaillonLien, { backgroundColor: C.secondary }]}>
+          <HugeiconsIcon icon={Delete02Icon} size={21} color={C.onPrimary} strokeWidth={1.9} />
         </View>
-        <Text style={[T.bodyVariant, { color: C.onSurfaceVariant }]}>
-          {gaspillage === 0
-            ? "Aucun produit jeté sur les 30 derniers jours."
-            : `${gaspillage} produit${gaspillage > 1 ? "s" : ""} jeté${gaspillage > 1 ? "s" : ""} sur les 30 derniers jours.`}
-        </Text>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={T.titleMd}>Gaspillage</Text>
+          <Text style={T.bodyVariant}>
+            {gaspillage === 0
+              ? "Aucun produit jeté sur les 30 derniers jours."
+              : `${gaspillage} produit${gaspillage > 1 ? "s" : ""} jeté${gaspillage > 1 ? "s" : ""} sur les 30 derniers jours.`}
+          </Text>
+        </View>
+        <View style={st.chevronRond}>
+          <HugeiconsIcon icon={ChevronRightIcon} size={18} color={C.secondary} strokeWidth={2} />
+        </View>
       </Pressable>
     </FormulaireDefilant>
   );
@@ -309,18 +291,23 @@ function TuileZone({
   const zs = ZONE_STYLE[zone];
   return (
     <Pressable
-      style={({ pressed }) => [st.tuile, { backgroundColor: zs.fond, borderColor: zs.bord }, pressed && { opacity: 0.86 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${titre}, ${nombre} article${nombre > 1 ? "s" : ""}, ${note}`}
+      style={({ pressed }) => [st.tuile, { backgroundColor: zs.fond, borderColor: zs.bord }, pressed && { opacity: 0.9, transform: [{ scale: 0.985 }] }]}
       onPress={onPress}
     >
-      <View style={st.enteteSection}>
-        <View style={[st.pastilleZone, { backgroundColor: C.surfaceLowest }]}>
-          <HugeiconsIcon icon={icone} size={18} color={zs.encre} strokeWidth={1.9} />
-        </View>
-        <Text style={[T.monoSm, { color: zs.encre }]}>{nombre}</Text>
+      <View pointerEvents="none" style={st.filigrane}>
+        <HugeiconsIcon icon={icone} size={96} color={zs.encre} strokeWidth={1.1} />
       </View>
-      <View style={{ gap: S.xs }}>
-        <Text style={T.titleSm}>{titre}</Text>
-        <Text style={[T.labelMd, { color: couleurNote }]}>{note}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <View style={[st.pastilleZone, { backgroundColor: C.surfaceLowest }]}>
+          <HugeiconsIcon icon={icone} size={19} color={zs.encre} strokeWidth={1.9} />
+        </View>
+        <Text style={[st.tuileNombre, { color: zs.encre }]}>{nombre}</Text>
+      </View>
+      <View style={{ gap: 2 }}>
+        <Text style={T.titleMd}>{titre}</Text>
+        <Text style={[T.labelMd, { color: couleurNote, fontFamily: F.semibold }]}>{note}</Text>
       </View>
     </Pressable>
   );
@@ -364,11 +351,26 @@ const st = StyleSheet.create({
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
     borderColor: C.hairline,
-    borderRadius: R.lg,
-    padding: S.xl,
-    gap: S.md,
+    borderRadius: R.carte,
+    overflow: "hidden",
     ...O.carte,
   },
+  capProposition: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: S.md,
+    paddingHorizontal: S.lg,
+    paddingVertical: S.md,
+    borderBottomWidth: 1,
+  },
+  medaillonAction: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  corpsProposition: { padding: S.lg, gap: S.md },
   ligneHaut: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: S.sm },
   actions: { flexDirection: "row", alignItems: "center", gap: S.sm, paddingTop: S.xs },
   boutonPrincipal: {
@@ -376,17 +378,17 @@ const st = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: S.xs,
+    gap: S.sm,
     paddingHorizontal: S.md,
-    paddingVertical: S.sm,
+    paddingVertical: 14,
     borderRadius: R.md,
     backgroundColor: C.primary,
   },
   boutonSecondaire: {
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: S.md,
-    paddingVertical: S.sm,
+    paddingHorizontal: S.lg,
+    paddingVertical: 14,
     borderRadius: R.md,
     backgroundColor: C.surfaceLow,
     borderWidth: 1,
@@ -395,18 +397,24 @@ const st = StyleSheet.create({
   tuiles: { flexDirection: "row", gap: S.sm, alignItems: "stretch" },
   tuile: {
     flex: 1,
+    minHeight: 136,
     borderWidth: 1,
-    borderRadius: R.lg,
+    borderRadius: R.carte,
     padding: S.md,
     justifyContent: "space-between",
-    gap: S.sm,
+    gap: S.md,
+    overflow: "hidden",
+    ...O.carte,
   },
+  filigrane: { position: "absolute", right: -18, bottom: -20, opacity: 0.16 },
+  tuileNombre: { fontFamily: F.display, fontSize: 30, lineHeight: 32 },
   pastilleZone: {
-    width: 32,
-    height: 32,
-    borderRadius: R.full,
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
+    ...O.carte,
   },
   badgeIcone: {
     width: 34,
@@ -415,13 +423,30 @@ const st = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  carteCourses: {
+  carteLien: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: S.md,
     backgroundColor: C.surfaceLowest,
     borderWidth: 1,
     borderColor: C.hairline,
-    borderRadius: R.lg,
+    borderRadius: R.carte,
     padding: S.lg,
-    gap: S.sm,
     ...O.carte,
+  },
+  medaillonLien: {
+    width: 46,
+    height: 46,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chevronRond: {
+    width: 32,
+    height: 32,
+    borderRadius: R.full,
+    backgroundColor: C.surfaceLow,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
