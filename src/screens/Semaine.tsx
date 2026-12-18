@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
+import { HugeiconsIcon } from "@hugeicons/react-native";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
 import Restaurant01Icon from "@hugeicons/core-free-icons/Restaurant01Icon";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
+import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
+import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
 import { getDatabasePourFoyer } from "../db/client";
 import { dateSoirSchema, semaineDu, type Repas } from "../db/menus";
 import { jourLocal, type ReservationIngredient } from "../db/rules/reservations";
@@ -16,6 +21,7 @@ import { cuisinerRepas, enregistrerRetour, listerCandidatesRecettes, listerPlats
 import { platsDeSecoursDisponibles, portionsCongelables, suggererRecettes, type RecetteCandidate } from "../db/rules/priorites";
 import { useOperation } from "../features/menus/useOperation";
 import { FormulaireDefilant } from "../ui/clavier";
+import { Chip } from "../ui/composants";
 import { Bouton, Champ, MessageErreur } from "../ui/formulaires";
 import { C, F, O, R, S, T } from "../ui/theme";
 import { ImpactCoursesMenus, quantiteMenu as quantite } from "./ImpactCoursesMenus";
@@ -24,6 +30,11 @@ type ResumeRecette = Awaited<ReturnType<typeof listerRecettes>>[number];
 const noms = { recette: "À cuisiner", restes: "Restes", sortie: "Sortie", libre: "Libre" } as const;
 const etats = { disponible: "Disponible", partiel: "Il en manque", incertain: "À confirmer", manquant: "Manquant ou réservé ailleurs" } as const;
 const dateLisible = (v: string) => new Date(`${v}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
+const libelleJourCourt = (v: string, aujourdHui: string) => {
+  const d = new Date(`${v}T12:00:00`);
+  const date = d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }).replace(".", "");
+  return v === aujourdHui ? `Aujourd’hui ${date}` : `${d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")} ${date}`;
+};
 function decaler(jour: string, jours: number) { const d = new Date(`${jour}T12:00:00`); d.setDate(d.getDate() + jours); return jourLocal(d.toISOString())!; }
 export function SemaineScreen({ foyerId, planning, recettes, preferences, stock, onChangement, debut }: { debut?: string; foyerId: string; planning: Planning; recettes: ResumeRecette[]; preferences: PreferencesCuisine; stock: StockActif[]; onChangement: () => Promise<void> }) {
   const aujourdHui = jourLocal(new Date().toISOString())!;
@@ -53,6 +64,21 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
   const joursAffiches = semaine.filter((j) => j >= aujourdHui);
   const repasSemaine = actifs.filter((r) => r.dateSoir >= semaine[0] && r.dateSoir <= semaine[6]).length;
   const candidats = recettes.filter((r) => r.titre.toLocaleLowerCase().includes(recherche.trim().toLocaleLowerCase())).slice(0, 10);
+  // Jours proposés : les 8 prochains jours (aujourd’hui compris) + le jour déjà choisi s’il est hors liste.
+  const joursChoix = Array.from({ length: 8 }, (_, i) => decaler(aujourdHui, i));
+  if (dateSoir && !joursChoix.includes(dateSoir)) joursChoix.push(dateSoir);
+  joursChoix.sort();
+  const candidatsAffiches = (() => {
+    const choisi = recetteId ? recettes.find((r) => r.id === recetteId) : undefined;
+    const base = candidats.slice(0, 6);
+    if (choisi && !base.some((r) => r.id === choisi.id)) return [choisi, ...base].slice(0, 6);
+    return base;
+  })();
+  const ajusterPortions = (delta: number) => {
+    const actuel = Number.parseInt(portions, 10);
+    const base = Number.isInteger(actuel) ? actuel : preferences.portions || 2;
+    changer(() => setPortions(String(Math.min(100, Math.max(1, base + delta)))));
+  };
   const quantifiees = new Map(planning.reservations.map((r) => [`${r.besoin.repasId}:${r.besoin.ingredientCle}`, JSON.stringify(r)]));
   const autres = apercu?.reservations.filter((r) => r.besoin.repasId !== apercu.id && quantifiees.get(`${r.besoin.repasId}:${r.besoin.ingredientCle}`) !== JSON.stringify(r)) ?? [];
   const ouvrir = (date: string) => {
@@ -179,7 +205,12 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
       </Pressable>;
     })}</View>) : null}
     {selection ? <View style={st.edition}>
-      <Text accessibilityRole="header" style={T.headline}>{selection.repas ? "Modifier ce soir" : "Prévoir ce soir"}</Text>
+      <View style={{ gap: S.xs }}>
+        <Text accessibilityRole="header" style={T.headline}>{selection.repas ? "Modifier ce soir" : "Prévoir ce soir"}</Text>
+        <Text style={T.bodyVariant}>
+          {selection.repas ? "Ajustez le repas, puis vérifiez son impact sur le stock." : "Choisissez le soir, le type de repas, puis la recette."}
+        </Text>
+      </View>
       {selection.repas?.statut === "cuisine" ? <View style={st.section}>
         <Text style={T.bodyVariant}>Ce repas est cuisiné et le stock a été ajusté. Un retour rapide aide Doma à proposer mieux la prochaine fois ; rien n’est obligatoire.</Text>
         <View style={st.navigation}>{([["aime", "Aimé"], ["trop_long", "Trop long"], ["bof", "Bof"]] as [AvisRepas, string][]).map(([v, l]) => <View key={v} style={st.choix}><Bouton texte={retourAvis === v ? `Choisi : ${l}` : l} secondaire={retourAvis !== v} disabled={operation.occupe} onPress={() => setRetourAvis(v)} /></View>)}</View>
@@ -187,27 +218,161 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
         <MessageErreur texte={operation.erreur} />
         <Bouton texte="Enregistrer le retour" disabled={operation.occupe || !retourAvis} onPress={enregistrerAvis} />
       </View> : <>
-        <Champ label="Soir (AAAA-MM-JJ)" value={dateSoir} editable={!operation.occupe} onChangeText={(v) => changer(() => setDateSoir(v))} autoCapitalize="none" />
-        <View style={st.navigation}>{(Object.keys(noms) as Repas["type"][]).map((v) => <View key={v} style={st.choix}><Bouton texte={noms[v]} secondaire={type !== v} disabled={operation.occupe} onPress={() => changer(() => { setType(v); setLibelle(""); })} /></View>)}</View>
-        {type === "recette" ? <>
-          <Text style={T.titleMd}>{selection.repas?.recetteId === recetteId && !actualiser ? selection.repas.titre : recettes.find((r) => r.id === recetteId)?.titre ?? "Choisir une recette"}</Text>
-          {selection.repas?.recetteId === recetteId ? <><Text style={T.bodyVariant}>{actualiser ? "La version actuelle sera proposée dans l’aperçu." : "La version déjà prévue est conservée, même si la recette a été modifiée depuis."}</Text><Bouton texte={actualiser ? "Conserver la version prévue" : "Utiliser la version actuelle de la recette"} secondaire disabled={operation.occupe} onPress={() => changer(() => setActualiser((v) => !v))} /></> : null}
-          <Champ label="Rechercher une recette à prévoir" value={recherche} editable={!operation.occupe} onChangeText={setRecherche} />
-          {candidats.map((r) => <Bouton key={r.id} texte={`${recetteId === r.id ? "Choisie : " : ""}${r.titre}`} secondaire={recetteId !== r.id} disabled={operation.occupe} onPress={() => changer(() => { setRecetteId(r.id); if (r.id !== selection.repas?.recetteId) setPortions(String(preferences.configurees ? preferences.portions : r.portions)); })} />)}
-          {!candidats.length ? <Text style={T.bodyVariant}>Aucune recette correspondante. Vous pouvez en ajouter dans « Mes recettes » ou garder ce soir libre.</Text> : null}
-          <Champ label="Portions à prévoir" value={portions} keyboardType="number-pad" editable={!operation.occupe} onChangeText={(v) => changer(() => setPortions(v))} />
-        </> : <Champ label="Précision (facultative)" value={libelle} maxLength={200} editable={!operation.occupe} onChangeText={(v) => changer(() => setLibelle(v))} />}
+        {/* 1. Jour */}
+        <View style={st.bloc}>
+          <Text style={st.blocTitre}>Quel soir ?</Text>
+          <View style={st.chips}>
+            {joursChoix.map((j) => (
+              <Chip key={j} label={libelleJourCourt(j, aujourdHui)} actif={dateSoir === j} onPress={() => changer(() => setDateSoir(j))} />
+            ))}
+          </View>
+        </View>
+
+        {/* 2. Type de soir */}
+        <View style={st.bloc}>
+          <Text style={st.blocTitre}>Type de soir</Text>
+          <View style={st.segmenteTypes} accessibilityRole="tablist">
+            {(Object.keys(noms) as Repas["type"][]).map((v) => {
+              const actif = type === v;
+              return (
+                <Pressable
+                  key={v}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: actif }}
+                  disabled={operation.occupe}
+                  onPress={() => changer(() => { setType(v); setLibelle(""); })}
+                  style={[st.segType, actif && st.segTypeActif]}
+                >
+                  <Text style={[T.labelLg, { color: actif ? C.onPrimary : C.onSurface }]}>{noms[v]}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* 3. Recette ou précision */}
+        {type === "recette" ? (
+          <>
+            <View style={st.bloc}>
+              <Text style={st.blocTitre}>Quelle recette ?</Text>
+              <View style={st.barreRecherche}>
+                <HugeiconsIcon icon={Search01Icon} size={18} color={C.onSurfaceVariant} strokeWidth={1.9} />
+                <TextInput
+                  value={recherche}
+                  onChangeText={setRecherche}
+                  editable={!operation.occupe}
+                  placeholder="Rechercher une recette…"
+                  placeholderTextColor={C.onSurfaceVariant}
+                  accessibilityLabel="Rechercher une recette à prévoir"
+                  returnKeyType="search"
+                  style={st.champRecherche}
+                />
+              </View>
+              {candidatsAffiches.map((r) => {
+                const choisi = r.id === recetteId;
+                const duree = r.preparationMin === null || r.cuissonMin === null ? null : r.preparationMin + r.cuissonMin;
+                return (
+                  <Pressable
+                    key={r.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: choisi }}
+                    accessibilityLabel={`${choisi ? "Recette choisie : " : "Choisir la recette "}${r.titre}`}
+                    disabled={operation.occupe}
+                    onPress={() => changer(() => { setRecetteId(r.id); if (r.id !== selection.repas?.recetteId) setPortions(String(preferences.configurees ? preferences.portions : r.portions)); })}
+                    style={({ pressed }) => [st.choixRecette, choisi && st.choixRecetteActif, pressed && { opacity: 0.85 }]}
+                  >
+                    <View style={[st.radio, choisi && st.radioActif]}>
+                      {choisi ? <HugeiconsIcon icon={Tick02Icon} size={13} color={C.onPrimary} strokeWidth={2.6} /> : null}
+                    </View>
+                    <Text style={[T.labelLg, { flex: 1 }]} numberOfLines={2}>{r.titre}</Text>
+                    <Text style={T.labelMd}>
+                      {r.portions} portion{r.portions > 1 ? "s" : ""}{duree !== null ? ` · ${duree} min` : ""}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              {!candidats.length ? (
+                <Text style={T.bodyVariant}>Aucune recette ne correspond. Essayez un autre nom, ajoutez-la dans « Mes recettes » ou choisissez un autre type de soir.</Text>
+              ) : null}
+              {selection.repas?.recetteId === recetteId ? (
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: actualiser }}
+                  disabled={operation.occupe}
+                  onPress={() => changer(() => setActualiser((v) => !v))}
+                  style={st.ligneOption}
+                >
+                  <View style={[st.caseOption, actualiser && st.caseOptionActive]}>
+                    {actualiser ? <HugeiconsIcon icon={Tick02Icon} size={14} color={C.onPrimary} strokeWidth={2.4} /> : null}
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[T.labelLg, { color: C.onSurface }]}>Utiliser la version actuelle de la recette</Text>
+                    <Text style={T.labelMd}>
+                      {actualiser
+                        ? "La version actuelle sera proposée dans l’aperçu."
+                        : "La version déjà prévue est conservée, même si la recette a été modifiée depuis."}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : null}
+            </View>
+
+            <View style={st.bloc}>
+              <Text style={st.blocTitre}>Portions à prévoir</Text>
+              <View style={st.stepper}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Diminuer les portions"
+                  disabled={operation.occupe || Number(portions) <= 1}
+                  onPress={() => ajusterPortions(-1)}
+                  style={({ pressed }) => [st.stepperBouton, Number(portions) <= 1 && { opacity: 0.4 }, pressed && { opacity: 0.7 }]}
+                >
+                  <HugeiconsIcon icon={MinusSignIcon} size={18} color={C.primary} strokeWidth={2.2} />
+                </Pressable>
+                <View style={st.stepperValeur}>
+                  <Text style={st.stepperTexte}>{portions}</Text>
+                  <Text style={T.labelMd}>portion{Number(portions) > 1 ? "s" : ""}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Augmenter les portions"
+                  disabled={operation.occupe || Number(portions) >= 100}
+                  onPress={() => ajusterPortions(1)}
+                  style={({ pressed }) => [st.stepperBouton, Number(portions) >= 100 && { opacity: 0.4 }, pressed && { opacity: 0.7 }]}
+                >
+                  <HugeiconsIcon icon={PlusSignIcon} size={18} color={C.primary} strokeWidth={2.2} />
+                </Pressable>
+              </View>
+            </View>
+          </>
+        ) : (
+          <View style={st.bloc}>
+            <Champ
+              label="Précision (facultative)"
+              value={libelle}
+              placeholder={type === "restes" ? "Ex. restes de rôti, salade…" : type === "sortie" ? "Ex. restaurant, chez des amis…" : "Ex. soirée libre, on verra…"}
+              maxLength={200}
+              editable={!operation.occupe}
+              onChangeText={(v) => changer(() => setLibelle(v))}
+            />
+          </View>
+        )}
         <MessageErreur texte={operation.erreur} />
         {apercu ? <View style={st.apercu}>
-          <Text accessibilityRole="header" style={T.headline}>Vérifier avant de prévoir</Text>
+          <Text accessibilityRole="header" style={T.headline}>Vérifier avant de valider</Text>
           <Text style={T.titleMd}>{apercu.ligne.titre} · {dateLisible(apercu.ligne.date_soir)}{apercu.ligne.portions ? ` · ${apercu.ligne.portions} portion(s)` : ""}</Text>
           <Text style={T.bodyVariant}>Le stock ne sera pas consommé. Les réservations et les besoins de courses de la période liée seront recalculés.</Text>
           {apercu.reservations.filter((r) => r.besoin.repasId === apercu.id).map(ligneReservation)}
           {apercu.ligne.date_soir < aujourdHui ? <Text style={T.bodyVariant}>Ce soir est passé : aucun stock ne sera réservé tant que le repas n’est pas replanifié.</Text> : null}
           {autres.length ? <><Text style={T.titleMd}>Autres réservations ajustées</Text>{autres.map((r) => <View key={`${r.besoin.repasId}:${r.besoin.ingredientCle}`}><Text style={T.labelMd}>{planning.repas.find((m) => m.id === r.besoin.repasId)?.titre} · {dateLisible(r.besoin.dateSoir)}</Text>{ligneReservation(r)}</View>)}</> : null}
           {apercu.courses ? <><Text style={T.titleMd}>Conséquences sur les courses liées</Text><ImpactCoursesMenus impact={apercu.courses} /></> : null}
-          <Bouton texte={operation.occupe ? "Enregistrement…" : "Valider ce repas"} disabled={operation.occupe} onPress={enregistrer} />
-        </View> : <Bouton texte={operation.occupe ? "Calcul…" : "Vérifier les réservations"} disabled={operation.occupe} onPress={preparer} />}
+          <Bouton texte={operation.occupe ? "Enregistrement…" : "Valider ce repas"} icone={Tick02Icon} disabled={operation.occupe} onPress={enregistrer} />
+        </View> : (
+          <View style={{ gap: S.xs }}>
+            {type === "recette" && !recetteId ? <Text style={T.labelMd}>Choisissez une recette pour continuer.</Text> : null}
+            <Bouton texte={operation.occupe ? "Calcul…" : "Vérifier l’impact sur le stock"} disabled={operation.occupe || (type === "recette" && !recetteId)} onPress={preparer} />
+          </View>
+        )}
         {selection.repas && selection.repas.dateSoir <= aujourdHui ? cuissonOuverte ? <View style={st.section}>
           <Text style={T.titleMd}>Marquer « {selection.repas.titre} » comme cuisiné ?</Text>
           <Text style={T.bodyVariant}>Les ingrédients réservés seront déduits du stock (quantité connue) ou passeront à « bas » (quantité incertaine). Vous pourrez ensuite donner votre avis et congeler les portions restantes.</Text>
@@ -237,7 +402,26 @@ const st = StyleSheet.create({
   jourBadgeAuj: { backgroundColor: C.primary, borderColor: C.primary },
   jourNum: { fontFamily: F.display, fontSize: 21, lineHeight: 23, color: C.onSurface },
   jourMois: { fontFamily: F.medium, fontSize: 11, lineHeight: 13, letterSpacing: 0.5, color: C.onSurfaceVariant, textTransform: "uppercase" },
-  edition: { gap: S.md, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.carte, padding: S.lg, ...O.carte },
+  edition: { gap: S.lg, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.hairline, borderRadius: R.carte, padding: S.lg, ...O.carte },
+  bloc: { gap: S.sm },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
+  blocTitre: { fontFamily: F.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase", color: C.onSurfaceVariant },
+  segmenteTypes: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
+  segType: { flexGrow: 1, flexBasis: "45%", minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: R.md, borderWidth: 1, borderColor: C.outlineVariant, backgroundColor: C.surfaceLowest, paddingHorizontal: S.sm },
+  segTypeActif: { backgroundColor: C.primary, borderColor: C.primary },
+  barreRecherche: { flexDirection: "row", alignItems: "center", gap: S.sm, backgroundColor: C.surfaceLowest, borderWidth: 1, borderColor: C.outline, borderRadius: R.md, paddingHorizontal: S.md, minHeight: 46 },
+  champRecherche: { flex: 1, fontFamily: F.regular, fontSize: 14, color: C.onSurface, paddingVertical: S.sm },
+  choixRecette: { flexDirection: "row", alignItems: "center", gap: S.sm, minHeight: 50, paddingHorizontal: S.md, paddingVertical: S.sm, borderRadius: R.md, borderWidth: 1, borderColor: C.hairline, backgroundColor: C.surfaceLowest },
+  choixRecetteActif: { borderColor: C.primary, backgroundColor: C.primaryTint },
+  radio: { width: 24, height: 24, borderRadius: R.full, borderWidth: 2, borderColor: C.outlineVariant, alignItems: "center", justifyContent: "center", backgroundColor: C.surfaceLowest },
+  radioActif: { borderColor: C.primary, backgroundColor: C.primary },
+  ligneOption: { flexDirection: "row", alignItems: "flex-start", gap: S.sm, paddingVertical: S.xs },
+  caseOption: { width: 24, height: 24, borderRadius: 8, borderWidth: 2, borderColor: C.outlineVariant, alignItems: "center", justifyContent: "center", backgroundColor: C.surfaceLowest, marginTop: 1 },
+  caseOptionActive: { borderColor: C.primary, backgroundColor: C.primary },
+  stepper: { flexDirection: "row", alignItems: "center", gap: S.md },
+  stepperBouton: { width: 46, height: 46, borderRadius: R.md, borderWidth: 1, borderColor: C.outlineVariant, backgroundColor: C.surfaceLow, alignItems: "center", justifyContent: "center" },
+  stepperValeur: { flexDirection: "row", alignItems: "baseline", gap: S.xs, minWidth: 80, justifyContent: "center" },
+  stepperTexte: { fontFamily: F.display, fontSize: 26, lineHeight: 30, color: C.onSurface },
   apercu: { gap: S.md, backgroundColor: C.surfaceLow, borderRadius: R.lg, padding: S.lg },
   ingredient: { gap: S.xs, paddingVertical: S.sm },
 });
