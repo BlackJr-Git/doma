@@ -1,6 +1,6 @@
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { router, Slot, useLocalSearchParams, usePathname } from "expo-router";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardProvider, KeyboardToolbar } from "react-native-keyboard-controller";
 import { useClavierVisible } from "./src/ui/clavier";
 import type { VueStock } from "./src/db/rules/recherche";
@@ -15,7 +15,6 @@ import {
   AppState,
   Platform,
   Pressable,
-  SafeAreaView,
   StyleSheet,
   Text,
   View,
@@ -381,6 +380,7 @@ function FoyerProvider() {
 
 function AnnulationCourante() {
   const { annulation, setAnnulation, foyerCourant, rafraichir, setMessage } = useDoma();
+  const insets = useSafeAreaInsets();
   const [occupe, setOccupe] = useState(false);
   const verrouRef = useRef(false);
   useEffect(() => {
@@ -389,7 +389,7 @@ function AnnulationCourante() {
     return () => clearTimeout(timer);
   }, [annulation, setAnnulation]);
   if (!annulation) return null;
-  return <View accessibilityLiveRegion="polite" style={{ position: "absolute", left: 16, right: 16, top: 12, padding: 16, gap: 8, borderRadius: 12, backgroundColor: C.primary, ...O.flottant }}><Text style={[T.labelLg, { color: C.onPrimary }]}>Action enregistrée</Text><Pressable accessibilityRole="button" disabled={occupe} onPress={() => { if (verrouRef.current) return; verrouRef.current = true; setOccupe(true); void getDatabase().then(({ db }) => annulerAction(db, foyerCourant, annulation.id)).then(rafraichir).then(() => setMessage("Action annulée.")).catch((e) => setMessage(e instanceof Error ? e.message : "Annulation impossible.")).finally(() => { verrouRef.current = false; setOccupe(false); setAnnulation(null); }); }} style={{ paddingVertical: 12 }}><Text style={[T.labelLg, { color: C.onPrimary }]}>{occupe ? "Annulation…" : "Annuler"}</Text></Pressable></View>;
+  return <View accessibilityLiveRegion="polite" style={{ position: "absolute", left: 16, right: 16, top: insets.top + 12, padding: 16, gap: 8, borderRadius: 12, backgroundColor: C.primary, ...O.flottant }}><Text style={[T.labelLg, { color: C.onPrimary }]}>Action enregistrée</Text><Pressable accessibilityRole="button" disabled={occupe} onPress={() => { if (verrouRef.current) return; verrouRef.current = true; setOccupe(true); void getDatabase().then(({ db }) => annulerAction(db, foyerCourant, annulation.id)).then(rafraichir).then(() => setMessage("Action annulée.")).catch((e) => setMessage(e instanceof Error ? e.message : "Annulation impossible.")).finally(() => { verrouRef.current = false; setOccupe(false); setAnnulation(null); }); }} style={{ paddingVertical: 12 }}><Text style={[T.labelLg, { color: C.onPrimary }]}>{occupe ? "Annulation…" : "Annuler"}</Text></Pressable></View>;
 }
 
 export function DomaPage() {

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
@@ -162,9 +163,10 @@ export function Banniere({ texte, onFermer }: { texte: string; onFermer: () => v
 
 /** Toast bas, discret, au-dessus de la barre de navigation (disparaît seul). */
 export function Toast({ texte }: { texte: string | null }) {
+  const insets = useSafeAreaInsets();
   if (!texte) return null;
   return (
-    <View pointerEvents="none" style={st.toastZone}>
+    <View pointerEvents="none" style={[st.toastZone, { top: insets.top + S.md }]}>
       <View style={st.toast}>
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[T.labelLg, { color: C.onPrimary }]}>{texte}</Text>
       </View>
