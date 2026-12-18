@@ -49,3 +49,6 @@ supabase/.temp/
 
 # outillage design local (skill impeccable)
 .claude/
+
+# secrets locaux (clé de soumission Play)
+secrets/
