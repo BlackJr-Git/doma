@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Politique de confidentialité — Doma</title>
+<style>
+  :root { --navy:#022448; --cream:#FBF9F5; --ink:#1B1C1A; --muted:#43474E; --line:#E3E1DB; --amber:#D97706; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--cream); color:var(--ink); font:17px/1.65 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  header { background:var(--navy); color:var(--cream); padding:44px 24px 38px; }
+  header .wrap, main { max-width:760px; margin:0 auto; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size:40px; line-height:1.1; margin:0 0 8px; font-weight:700; }
+  header p { margin:0; color:#F2D9B8; font-size:17px; }
+  main { padding:36px 24px 72px; }
+  h2 { font-family: Georgia, "Times New Roman", serif; font-size:25px; margin:38px 0 10px; color:var(--navy); }
+  h3 { font-size:18px; margin:24px 0 6px; }
+  p, li { color:var(--ink); }
+  ul { padding-left:22px; }
+  li { margin:6px 0; }
+  .lede { font-size:19px; color:var(--muted); }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:22px 0; }
+  .muted { color:var(--muted); font-size:15px; }
+  a { color:var(--navy); }
+  code { font-family: ui-monospace, Menlo, monospace; font-size:14px; background:#EFEEEA; padding:1px 5px; border-radius:5px; }
+  footer { border-top:1px solid var(--line); margin-top:44px; padding-top:18px; font-size:15px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Politique de confidentialité</h1>
+    <p>Doma — Gouvernante de maison · Dernière mise à jour : 18 décembre 2026</p>
+  </div>
+</header>
+<main>
+  <p class="lede">Doma est une application de gestion de maison conçue pour fonctionner d’abord sur votre téléphone. Vos données de foyer restent sur l’appareil ; seules les fonctions d’intelligence artificielle (facultatives) envoient du contenu à un serveur.</p>
+
+  <h2>1. Qui édite Doma ?</h2>
+  <p>Doma est édité par Junior Asosa, développeur indépendant, République démocratique du Congo.<br>
+  Contact : <a href="mailto:juniorassosa@gmail.com">juniorassosa@gmail.com</a>.</p>
+
+  <h2>2. Données enregistrées sur votre appareil</h2>
+  <p>Le foyer, le stock, la liste de courses, les recettes, les menus, le planning de la semaine, le ménage, les réservations, les préférences et les astuces mises en cache sont stockés dans une base de données locale sur votre téléphone. Ces données :</p>
+  <ul>
+    <li>ne sont pas envoyées sur nos serveurs et ne sont pas synchronisées entre appareils ;</li>
+    <li>fonctionnent hors connexion ;</li>
+    <li>restent accessibles uniquement depuis votre appareil.</li>
+  </ul>
+  <p>Les photos que vous prenez (ticket, recette) et la reconnaissance de texte (OCR) sont traitées localement sur l’appareil. La dictée utilise la reconnaissance vocale de votre système ; le texte obtenu peut ensuite être envoyé aux fonctions IA, comme expliqué ci-dessous. Les photos et l’audio brut ne sont pas envoyés à nos serveurs IA.</p>
+  <p>Vous pouvez exporter une copie locale de sauvegarde depuis les Paramètres ; cette copie reste sur le support que vous choisissez.</p>
+
+  <h2>3. Compte Doma (facultatif)</h2>
+  <p>La création d’un compte est nécessaire uniquement pour utiliser les fonctions IA. Si vous créez un compte, nous traitons :</p>
+  <ul>
+    <li>votre adresse e-mail et votre mot de passe (stocké sous forme chiffrée par notre hébergeur Supabase Auth) ;</li>
+    <li>votre identifiant de compte et votre jeton de session ;</li>
+    <li>un compteur journalier d’appels IA (identifiant de compte, date, nombre d’appels) pour appliquer le quota.</li>
+  </ul>
+  <p>Finalité : authentifier les appels aux fonctions IA et faire respecter le quota journalier. Aucune newsletter, aucune publicité n’utilise ces données.</p>
+
+  <h2>4. Fonctions d’intelligence artificielle</h2>
+  <p>Lorsque vous utilisez une fonction IA (analyse d’un ticket, compréhension d’une dictée, assistant, analyse de recette, idées de plats, astuce du jour), le contenu suivant est transmis à une fonction Edge hébergée par Supabase, puis au fournisseur de modèle DeepSeek pour produire la réponse :</p>
+  <ul>
+    <li>le texte du ticket ou de la dictée (jamais la photo ni l’audio) ;</li>
+    <li>le message que vous écrivez à l’assistant, son historique récent et un résumé de votre foyer (noms d’articles et niveaux du stock, dates de péremption, préférences cuisine, équipements, localisation et devise) ;</li>
+    <li>les ingrédients et étapes d’une recette, ou le contexte du foyer pour les idées de plats et l’astuce.</li>
+  </ul>
+  <p>Ces échanges servent uniquement à générer la réponse ; nous ne conservons pas le contenu des requêtes IA dans une base de données côté éditeur. DeepSeek les traite pour la durée nécessaire à la réponse, conformément à sa propre politique de confidentialité. Le résultat de l’IA est appliqué localement par l’application : l’IA n’a pas accès en écriture à votre base.</p>
+
+  <h2>5. Ce que nous ne faisons pas</h2>
+  <ul>
+    <li>Pas de publicité, pas de traceurs publicitaires, pas de revente de données.</li>
+    <li>Pas de collecte de votre position : la localisation renseignée dans les paramètres est un texte saisi par vous.</li>
+    <li>Pas de synchronisation cloud de votre stock aujourd’hui : la connexion au compte ne copie pas les données du foyer sur un serveur.</li>
+  </ul>
+
+  <h2>6. Sous-traitants et hébergement</h2>
+  <ul>
+    <li><strong>Supabase</strong> (authentification et fonctions Edge) — hébergement des comptes et exécution des fonctions IA.</li>
+    <li><strong>DeepSeek</strong> (modèle de langage) — production des réponses IA à partir du contenu décrit à la section 4.</li>
+    <li><strong>Google Play</strong> / <strong>Apple</strong> — distribution de l’application uniquement.</li>
+  </ul>
+  <p>La connexion au réseau utilise HTTPS. Aucune clé d’accès au modèle IA n’est intégrée à l’application.</p>
+
+  <h2>7. Conservation</h2>
+  <p>Les données locales restent sur votre appareil jusqu’à ce que vous les supprimiez (suppression d’un article, d’un foyer, désinstallation de l’app ou effacement des données de l’application). Le compte et le compteur de quota sont conservés tant que le compte existe.</p>
+
+  <h2>8. Vos droits</h2>
+  <p>Vous pouvez demander l’accès, la rectification ou la suppression de votre compte et des données associées, ou poser toute question, en écrivant à <a href="mailto:juniorassosa@gmail.com">juniorassosa@gmail.com</a>. Vous pouvez à tout moment vous déconnecter dans les Paramètres et supprimer les données locales en effaçant les données de l’application ou en la désinstallant. La suppression du compte supprime l’adresse e-mail, les identifiants d’authentification et le compteur de quota associés.</p>
+
+  <h2>9. Enfants</h2>
+  <p>Doma ne s’adresse pas particulièrement aux enfants et ne collecte pas sciemment de données les concernant.</p>
+
+  <h2>10. Modifications</h2>
+  <p>Cette politique peut évoluer avec l’application. La date de mise à jour est indiquée en haut de page ; les changements importants seront signalés dans l’application ou sur cette page.</p>
+
+  <footer>
+    Doma — « Votre maison, bien tenue. » · <a href="mailto:juniorassosa@gmail.com">juniorassosa@gmail.com</a>
+  </footer>
+</main>
+</body>
+</html>
