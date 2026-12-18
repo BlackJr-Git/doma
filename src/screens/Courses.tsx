@@ -151,7 +151,7 @@ export function CoursesScreen({
         </View>
       ) : null}
 
-      {!auMagasin ? <Bouton texte="Préparer les courses avec mes menus" secondaire onPress={() => router.push("/courses-menus")} /> : null}
+      {!auMagasin ? <Bouton texte="Préparer ma liste de courses avec mes menus" secondaire icone={ShoppingCart01Icon} onPress={() => router.push("/courses-menus")} /> : null}
       <MessageErreur texte={erreur} />
       <Bouton texte={auMagasin ? "Quitter le mode magasin" : "Passer en mode magasin"} secondaire onPress={() => { setAuMagasin(!auMagasin); if (filtre === "fond") setFiltre("supermarche"); }} />
       {/* Filtres par magasin */}

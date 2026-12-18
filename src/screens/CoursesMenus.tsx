@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
+import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import { router } from "expo-router";
 import { getDatabasePourFoyer } from "../db/client";
 import { dateSoirSchema, semaineDu, type FenetreMenus } from "../db/menus";
@@ -35,7 +37,7 @@ export function CoursesMenusScreen({ foyerId, planning, debut, onChangement }: {
     <Text accessibilityRole="header" style={T.display}>Les courses des menus</Text>
     <Text style={T.bodyVariant}>Une période explicite, un seul calcul partagé du stock. Les quantités inconnues restent à vérifier.</Text>
     <Text accessibilityRole="header" style={T.headline}>{date(semaine[0])} – {date(semaine[6])}</Text>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: S.sm }}><View style={{ flex: 1, minWidth: 120 }}><Bouton texte="Précédente" label="Semaine précédente" secondaire disabled={operation.occupe} onPress={() => deplacer(-7)} /></View><View style={{ flex: 1, minWidth: 120 }}><Bouton texte="Suivante" label="Semaine suivante" secondaire disabled={operation.occupe} onPress={() => deplacer(7)} /></View></View>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: S.sm }}><View style={{ flex: 1, minWidth: 120 }}><Bouton texte="Précédente" label="Semaine précédente" secondaire icone={ArrowLeft01Icon} disabled={operation.occupe} onPress={() => deplacer(-7)} /></View><View style={{ flex: 1, minWidth: 120 }}><Bouton texte="Suivante" label="Semaine suivante" secondaire icone={ArrowRight01Icon} iconeDroite disabled={operation.occupe} onPress={() => deplacer(7)} /></View></View>
     <Text style={T.bodyVariant}>{planning.fenetreCourses ? `Période liée actuellement : ${date(planning.fenetreCourses.debut)} – ${date(planning.fenetreCourses.fin)}.` : "Aucune période n’est encore liée à vos courses."}</Text>
     {semaine[6] < aujourdHui ? <Text style={T.bodyVariant}>Cette semaine est passée. Choisissez une période encore à venir pour préparer les courses.</Text> : <Bouton texte="Vérifier les besoins de cette semaine" disabled={operation.occupe} onPress={() => preparer({ debut: semaine[0], fin: semaine[6] })} />}
     <MessageErreur texte={operation.erreur} />

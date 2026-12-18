@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
+import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import ShoppingCart01Icon from "@hugeicons/core-free-icons/ShoppingCart01Icon";
 import { getDatabasePourFoyer } from "../db/client";
 import { dateSoirSchema, semaineDu, type Repas } from "../db/menus";
 import { jourLocal, type ReservationIngredient } from "../db/rules/reservations";
@@ -47,6 +50,7 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
   const parJour = new Map(actifs.map((r) => [r.dateSoir, r]));
   // On ne montre que les soirs à venir (aujourd’hui compris) : les jours passés ont disparu.
   const joursAffiches = semaine.filter((j) => j >= aujourdHui);
+  const repasSemaine = actifs.filter((r) => r.dateSoir >= semaine[0] && r.dateSoir <= semaine[6]).length;
   const candidats = recettes.filter((r) => r.titre.toLocaleLowerCase().includes(recherche.trim().toLocaleLowerCase())).slice(0, 10);
   const quantifiees = new Map(planning.reservations.map((r) => [`${r.besoin.repasId}:${r.besoin.ingredientCle}`, JSON.stringify(r)]));
   const autres = apercu?.reservations.filter((r) => r.besoin.repasId !== apercu.id && quantifiees.get(`${r.besoin.repasId}:${r.besoin.ingredientCle}`) !== JSON.stringify(r)) ?? [];
@@ -112,8 +116,28 @@ export function SemaineScreen({ foyerId, planning, recettes, preferences, stock,
     <View style={[st.navigation, { alignItems: "center", justifyContent: "space-between" }]}><Text accessibilityRole="header" style={T.display}>Vos soirs</Text><Bouton texte="Mes recettes" secondaire onPress={() => router.navigate("/recettes")} /></View>
     <Text style={T.bodyVariant}>Trois ou quatre repas, sans tout remplir.</Text>
     <Text accessibilityRole="header" style={T.headline}>{new Date(`${semaine[0]}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} – {new Date(`${semaine[6]}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}</Text>
-    <View style={st.navigation}><View style={st.flex}><Bouton texte="Précédente" label="Semaine précédente" secondaire disabled={operation.occupe || selection !== null} onPress={() => { setSelection(null); setSemaine(semaineDu(decaler(semaine[0], -7))); }} /></View><View style={st.flex}><Bouton texte="Suivante" label="Semaine suivante" secondaire disabled={operation.occupe || selection !== null} onPress={() => { setSelection(null); setSemaine(semaineDu(decaler(semaine[0], 7))); }} /></View></View>
-    {!selection ? <Bouton texte="Préparer les courses de cette semaine" secondaire onPress={() => router.push({ pathname: "/courses-menus", params: { debut: semaine[0] } })} /> : null}
+    <View style={st.navigation}>
+      <View style={st.flex}>
+        <Bouton texte="Précédente" label="Semaine précédente" secondaire icone={ArrowLeft01Icon} disabled={operation.occupe || selection !== null} onPress={() => { setSelection(null); setSemaine(semaineDu(decaler(semaine[0], -7))); }} />
+      </View>
+      <View style={st.flex}>
+        <Bouton texte="Suivante" label="Semaine suivante" secondaire icone={ArrowRight01Icon} iconeDroite disabled={operation.occupe || selection !== null} onPress={() => { setSelection(null); setSemaine(semaineDu(decaler(semaine[0], 7))); }} />
+      </View>
+    </View>
+    {!selection ? (
+      <View style={{ gap: S.xs }}>
+        <Bouton
+          texte={repasSemaine > 0 ? `Préparer ma liste de courses (${repasSemaine} repas)` : "Préparer ma liste de courses"}
+          icone={ShoppingCart01Icon}
+          onPress={() => router.push({ pathname: "/courses-menus", params: { debut: semaine[0] } })}
+        />
+        <Text style={[T.labelMd, { textAlign: "center" }]}>
+          {repasSemaine > 0
+            ? "D’après vos repas prévus : Doma calcule les ingrédients manquants, vous validez avant l’ajout."
+            : "Préparez d’abord quelques soirs : Doma en déduira les ingrédients à acheter."}
+        </Text>
+      </View>
+    ) : null}
     {!selection && suggestions.length ? <View style={st.section}>
       <Text accessibilityRole="header" style={T.headline}>À cuisiner en priorité</Text>
       <Text style={T.bodyVariant}>Vos recettes qui écoulent les produits à périmer et les congelés anciens.</Text>
