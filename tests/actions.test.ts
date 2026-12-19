@@ -5,6 +5,7 @@ import { ajouterListeFond, listerListeOuverte } from "../src/db/repositories/cou
 import { ensureFoyer } from "../src/db/repositories/foyer";
 import { listProduits, upsertProduit } from "../src/db/repositories/produits";
 import { entrerLot, listerStockActif } from "../src/db/repositories/stock";
+import { creerTache, listerHistorique, listerTaches } from "../src/db/repositories/menage";
 import { appliquerActionsIA } from "../src/features/ai/actions";
 import type { ActionIA } from "../src/features/ai/client";
 import { createNodeDb, type NodeDb } from "./helpers/nodeDb";
@@ -216,5 +217,61 @@ describe("actions du moteur IA sur la base réelle", () => {
     await expect(appliquerActionsIA(db, foyerId, [action("transferer", { produit: "Lait", zone_vers: "grenier" })])).rejects.toThrow();
     const apres = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM mouvements_stock");
     expect(apres?.n).toBe(avant?.n);
+  });
+
+  it("ajouter_tache crée la tâche, reprend les réglages des tâches courantes et évite les doublons", async () => {
+    const faits = await appliquerActionsIA(db, foyerId, [
+      action("ajouter_tache", { nom: "Laver les vitres", piece: "Salon", frequence_jours: 15, duree_min: 20 }),
+      action("ajouter_tache", { nom: "Sortir les poubelles" }),
+    ]);
+    expect(faits).toEqual([
+      "Tâche « Laver les vitres » ajoutée au ménage (Salon, tous les 15 j)",
+      "Tâche « Sortir les poubelles » ajoutée au ménage (Cuisine, tous les 2 j)",
+    ]);
+    const taches = await listerTaches(db, foyerId);
+    expect(taches).toHaveLength(2);
+    expect(taches.find((t) => t.nom === "Laver les vitres")).toMatchObject({ piece: "Salon", frequence_jours: 15, duree_min: 20, essentielle: 0 });
+    expect(taches.find((t) => t.nom === "Sortir les poubelles")).toMatchObject({ piece: "Cuisine", frequence_jours: 2, duree_min: 5, essentielle: 1 });
+
+    const doublon = await appliquerActionsIA(db, foyerId, [action("ajouter_tache", { nom: "laver les vitres", piece: "salon" })]);
+    expect(doublon).toEqual(["« Laver les vitres » (Salon) est déjà dans le ménage"]);
+    expect(await listerTaches(db, foyerId)).toHaveLength(2);
+  });
+
+  it("marquer_tache_faite trace l'historique, signale les ambiguïtés et refuse une tâche inconnue", async () => {
+    await creerTache(db, foyerId, { nom: "Nettoyer la salle de bain", piece: "Salle de bain", frequenceJours: 7, dureeMin: 20, essentielle: true, produitId: null });
+    const faits = await appliquerActionsIA(db, foyerId, [action("marquer_tache_faite", { tache: "salle de bain" })]);
+    expect(faits).toEqual(["« Nettoyer la salle de bain » (Salle de bain) marquée faite"]);
+    const tache = (await listerTaches(db, foyerId))[0];
+    expect(tache.dernier_fait_le).not.toBeNull();
+    expect(await listerHistorique(db, foyerId, tache.id)).toHaveLength(1);
+
+    await creerTache(db, foyerId, { nom: "Ranger la cuisine", piece: "Cuisine", frequenceJours: 1, dureeMin: 10, essentielle: true, produitId: null });
+    await creerTache(db, foyerId, { nom: "Ranger le salon", piece: "Salon", frequenceJours: 7, dureeMin: 10, essentielle: false, produitId: null });
+    await expect(appliquerActionsIA(db, foyerId, [action("marquer_tache_faite", { tache: "Ranger" })])).rejects.toThrow("Plusieurs tâches");
+    const avecPiece = await appliquerActionsIA(db, foyerId, [action("marquer_tache_faite", { tache: "Ranger", piece: "Salon" })]);
+    expect(avecPiece).toEqual(["« Ranger le salon » (Salon) marquée faite"]);
+    expect((await listerTaches(db, foyerId)).find((t) => t.nom === "Ranger la cuisine")?.dernier_fait_le).toBeNull();
+    await expect(appliquerActionsIA(db, foyerId, [action("marquer_tache_faite", { tache: "Nettoyer le four" })])).rejects.toThrow("Aucune tâche");
+  });
+
+  it("reporter_tache repousse la tâche des jours demandés", async () => {
+    await creerTache(db, foyerId, { nom: "Sortir les poubelles", piece: "Cuisine", frequenceJours: 2, dureeMin: 5, essentielle: true, produitId: null });
+    const faits = await appliquerActionsIA(db, foyerId, [action("reporter_tache", { tache: "poubelles", jours: 2 })]);
+    expect(faits).toEqual(["« Sortir les poubelles » (Cuisine) reportée de 2 jours"]);
+    const tache = (await listerTaches(db, foyerId))[0];
+    expect(tache.reportee_jusqua).not.toBeNull();
+    expect(Date.parse(tache.reportee_jusqua!)).toBeGreaterThan(Date.now());
+  });
+
+  it("proposer_seance_menage propose des tâches réelles sans rien modifier", async () => {
+    await creerTache(db, foyerId, { nom: "Ranger et essuyer la cuisine", piece: "Cuisine", frequenceJours: 1, dureeMin: 10, essentielle: true, produitId: null });
+    await creerTache(db, foyerId, { nom: "Changer les draps", piece: "Chambre", frequenceJours: 14, dureeMin: 15, essentielle: false, produitId: null });
+    const faits = await appliquerActionsIA(db, foyerId, [action("proposer_seance_menage", { mode: "normal" })]);
+    expect(faits).toHaveLength(1);
+    expect(faits[0]).toContain("min) : ");
+    expect(faits[0]).toContain("Cuisine");
+    const taches = await listerTaches(db, foyerId);
+    expect(taches.every((t) => t.dernier_fait_le === null && t.reportee_jusqua === null)).toBe(true);
   });
 });

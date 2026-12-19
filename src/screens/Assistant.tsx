@@ -42,12 +42,21 @@ interface Props {
   onReponseIA?: (entree: string, reponse: unknown) => void | Promise<void>;
 }
 
-const SUGGESTIONS = ["Qu'est-ce que j'ai au congélateur ?", "J'ai fini le lait", "Ajoute du café à la liste"];
+const SUGGESTIONS = ["Qu'est-ce que j'ai au congélateur ?", "J'ai fini le lait", "Ajoute du café à la liste", "Qu'est-ce que je peux faire ce soir ?"];
 
 function decrireAction(action: ActionIA): { titre: string; texte: string } {
   const p: Record<string, unknown> = action.params;
   const nom = String(p.produit ?? p.produit_ou_libelle ?? "ce produit");
+  const tache = String(p.tache ?? p.nom ?? "cette tâche");
   switch (action.outil) {
+    case "reporter_tache":
+      return { titre: `Reporter ${tache}`, texte: `Reporter « ${tache} » de ${String(p.jours ?? 1)} jour(s) ?` };
+    case "marquer_tache_faite":
+      return { titre: `Terminer ${tache}`, texte: `Marquer « ${tache} » comme faite ?` };
+    case "ajouter_tache":
+      return { titre: "Ajouter une tâche", texte: `Ajouter « ${tache} » au ménage ?` };
+    case "proposer_seance_menage":
+      return { titre: "Proposer une séance", texte: "Proposer une séance de ménage adaptée ?" };
     case "retirer_stock":
       return {
         titre: p.raison === "jete" ? `Jeter ${nom}` : `Retirer ${nom}`,
@@ -135,7 +144,7 @@ export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions, on
       if (aConfirmer.length > 0) setEnAttente((prev) => [...prev, ...aConfirmer.map((action, i) => ({ id: `p-${base}-${i}`, action }))]);
       if (directes.length > 0) {
         const faits = await onAppliquerActions(directes);
-        if (faits.length > 0) ajouter({ id: `f-${base}`, role: "doma", meta: "Doma · stock mis à jour", texte: faits.join("\n") });
+        if (faits.length > 0) ajouter({ id: `f-${base}`, role: "doma", meta: "Doma · résultat", texte: faits.join("\n") });
       }
       setSaisie((avant) => avant === texte ? "" : avant);
     } catch (e) {
@@ -180,7 +189,7 @@ export function AssistantScreen({ contexte, iaDisponible, onAppliquerActions, on
       >
         <View style={{ gap: S.xs }}>
           <Text style={T.display}>Assistant Doma</Text>
-          <Text style={T.bodyVariant}>Dictez un changement ou posez une question sur votre stock.</Text>
+          <Text style={T.bodyVariant}>Dictez un changement ou posez une question sur votre stock, vos courses ou votre ménage.</Text>
           {!iaDisponible ? (
             <Text style={[T.labelMd, { color: C.warning }]}>
               Moteur IA local hors ligne — lancez « npm run ai » dans le projet.

@@ -45,6 +45,20 @@ describe("schémas du moteur IA", () => {
     expect(normalisees.map((a) => a.confirmation_requise)).toEqual([false, false, true, false, false]);
   });
 
+  it("valide les actions de ménage et confirme toujours le report d'une tâche", () => {
+    const actions = [
+      { outil: "ajouter_tache", params: { nom: "Laver les vitres", piece: "Salon", frequence_jours: 15 } },
+      { outil: "marquer_tache_faite", params: { tache: "Nettoyer la salle de bain" } },
+      { outil: "reporter_tache", params: { tache: "Sortir les poubelles", jours: 1 } },
+      { outil: "proposer_seance_menage", params: {} },
+    ].map((a) => actionSchema.parse(a));
+    expect(normaliserActions(actions).map((a) => a.confirmation_requise)).toEqual([false, false, true, false]);
+    expect(actionSchema.safeParse({ outil: "ajouter_tache", params: {} }).success).toBe(false);
+    expect(actionSchema.safeParse({ outil: "ajouter_tache", params: { nom: "Vitres", frequence_jours: 0 } }).success).toBe(false);
+    expect(actionSchema.safeParse({ outil: "reporter_tache", params: { tache: "Poubelles", jours: 99 } }).success).toBe(false);
+    expect(actionSchema.safeParse({ outil: "marquer_tache_faite", params: {} }).success).toBe(false);
+  });
+
   it("rejette des paramètres incohérents avant toute exécution", () => {
     expect(actionSchema.safeParse({ outil: "ajouter_stock", params: { produit: "Lait", zone: "frigo", quantite: -1 } }).success).toBe(false);
     expect(actionSchema.safeParse({ outil: "transferer", params: { produit: "Lait", zone_vers: "grenier" } }).success).toBe(false);

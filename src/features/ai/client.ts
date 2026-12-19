@@ -58,6 +58,21 @@ export interface ContexteIA {
   parametres?: { localisation: string; devise: string };
   liste: { libelle: string; magasin?: string | null; rayon?: string | null }[];
   produits_connus: string[];
+  menage?: {
+    mode: "normal" | "minimum";
+    taches: {
+      id: string;
+      nom: string;
+      piece: string;
+      frequence_jours: number;
+      duree_min: number;
+      essentielle: boolean;
+      dernier_fait_le: string | null;
+      reportee_jusqua: string | null;
+      etat: string;
+      libelle: string;
+    }[];
+  };
 }
 
 export interface MessageIA {

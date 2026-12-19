@@ -39,7 +39,7 @@ import { SauvegardesScreen } from "./src/screens/Sauvegardes";
 import { atomique } from "./src/db/transaction";
 import { sauverPreferences, sauverRayons, type Rayon, type Preferences } from "./src/db/repositories/parametres";
 import { calculerRappels, calculerRappelsMenage } from "./src/db/rules/rappels";
-import { contexteDepuisStock } from "./src/db/rules/menage";
+import { contexteDepuisStock, prioriteMenage } from "./src/db/rules/menage";
 import { reconcilierNotifications } from "./src/features/notifications";
 import { ParametresScreen } from "./src/screens/Parametres";
 import { ProduitScreen } from "./src/screens/Produit";
@@ -258,6 +258,29 @@ function useDomaState() {
     })),
     liste: liste.map((l) => ({ libelle: l.libelle, magasin: l.magasin, rayon: l.rayon })),
     produits_connus: nomsProduits,
+    menage: (() => {
+      const maintenant = new Date();
+      return {
+        mode: modeMenage,
+        taches: tachesMenage
+          .filter((t) => !t.deleted_at)
+          .map((t) => {
+            const priorite = prioriteMenage(t, maintenant);
+            return {
+              id: t.id,
+              nom: t.nom,
+              piece: t.piece,
+              frequence_jours: t.frequence_jours,
+              duree_min: t.duree_min,
+              essentielle: t.essentielle === 1,
+              dernier_fait_le: t.dernier_fait_le,
+              reportee_jusqua: t.reportee_jusqua,
+              etat: priorite.niveau,
+              libelle: priorite.libelle,
+            };
+          }),
+      };
+    })(),
   };
 
   /** Applique localement les actions proposées par le modèle (jamais de SQL dans l'IA). */

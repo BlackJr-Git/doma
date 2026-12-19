@@ -36,6 +36,10 @@ export const outilSchema = z.enum([
   "retirer_liste",
   "consulter_stock",
   "conseil_conservation",
+  "ajouter_tache",
+  "marquer_tache_faite",
+  "reporter_tache",
+  "proposer_seance_menage",
 ]);
 
 const nom = z.string().trim().min(1).max(200);
@@ -50,6 +54,21 @@ const parametres = {
   retirer_liste: z.object({ produit_ou_libelle: nom.optional(), produit: nom.optional() }).strict().refine((p) => Boolean(p.produit || p.produit_ou_libelle), "Nom obligatoire"),
   consulter_stock: z.object({ zone: zoneSchema.optional(), filtre: z.string().max(200).optional() }).strict(),
   conseil_conservation: z.object({ produit: nom }).strict(),
+  ajouter_tache: z.object({
+    nom,
+    piece: z.string().trim().min(1).max(60).optional(),
+    frequence_jours: z.number().int().min(1).max(180).optional(),
+    duree_min: z.number().int().min(1).max(240).optional(),
+    essentielle: z.boolean().optional(),
+  }).strict(),
+  marquer_tache_faite: z.object({ tache: nom, piece: z.string().trim().min(1).max(60).optional(), tache_id: z.string().min(1).optional() }).strict(),
+  reporter_tache: z.object({
+    tache: nom,
+    jours: z.number().int().min(1).max(30).optional(),
+    piece: z.string().trim().min(1).max(60).optional(),
+    tache_id: z.string().min(1).optional(),
+  }).strict(),
+  proposer_seance_menage: z.object({ mode: z.enum(["normal", "minimum"]).optional() }).strict(),
 };
 
 const confirmation = { confirmation_requise: z.boolean().optional() };
@@ -62,6 +81,10 @@ export const actionSchema = z.discriminatedUnion("outil", [
   z.object({ outil: z.literal("retirer_liste"), params: parametres.retirer_liste, ...confirmation }).strict(),
   z.object({ outil: z.literal("consulter_stock"), params: parametres.consulter_stock.optional().default({}), ...confirmation }).strict(),
   z.object({ outil: z.literal("conseil_conservation"), params: parametres.conseil_conservation, ...confirmation }).strict(),
+  z.object({ outil: z.literal("ajouter_tache"), params: parametres.ajouter_tache, ...confirmation }).strict(),
+  z.object({ outil: z.literal("marquer_tache_faite"), params: parametres.marquer_tache_faite, ...confirmation }).strict(),
+  z.object({ outil: z.literal("reporter_tache"), params: parametres.reporter_tache, ...confirmation }).strict(),
+  z.object({ outil: z.literal("proposer_seance_menage"), params: parametres.proposer_seance_menage.optional().default({}), ...confirmation }).strict(),
 ]);
 
 export const reponseAssistantSchema = z.object({

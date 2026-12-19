@@ -6,7 +6,8 @@ export function normaliserActions(actions: ActionIA[]): ActionIA[] {
   return actions.map((action) => {
     const supprime = ["retirer_stock", "retirer_liste"].includes(action.outil) || (action.outil === "transferer" && transfertsMultiples);
     const jete = action.outil === "retirer_stock" && action.params.raison === "jete";
-    const confirmee = supprime || jete || action.confirmation_requise === true;
+    const reporte = action.outil === "reporter_tache";
+    const confirmee = supprime || jete || reporte || action.confirmation_requise === true;
     return { ...action, confirmation_requise: confirmee };
   });
 }
